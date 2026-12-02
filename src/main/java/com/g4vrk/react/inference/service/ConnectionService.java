@@ -1,5 +1,6 @@
 package com.g4vrk.react.inference.service;
 
+import com.g4vrk.react.api.platform.PlatformServer;
 import com.g4vrk.react.api.rcp.environment.RCPEnvironment;
 import com.g4vrk.react.inference.config.ActionsConfig;
 import com.g4vrk.react.inference.config.InferenceConfigRegistry;
@@ -11,6 +12,7 @@ import com.g4vrk.schedula.task.TickSchedule;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Objects;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -30,10 +32,12 @@ public final class ConnectionService {
     private final RCPEnvironment environment;
     private final Logger logger;
     private final String fingerprint;
+    private final @Nullable String originToken;
     private final LinkStore linkStore;
     private final @Nullable Credential localCredential;
 
-    private Consumer<InferenceServer> onReplaced = server -> { };
+    private volatile Consumer<InferenceServer> onReplaced = server -> { };
+    private volatile Consumer<Boolean> onLinkState = linked -> { };
     private volatile ActionsConfig.TextSet texts;
     private volatile InferenceServer server;
     private volatile boolean closed;
@@ -46,7 +50,9 @@ public final class ConnectionService {
 
         this.environment = environment;
         this.logger = environment.logger();
-        this.fingerprint = environment.platform().serverFingerprint();
+        final PlatformServer platform = environment.platform();
+        this.fingerprint = platform.serverFingerprint();
+        this.originToken = platform.originToken();
         this.linkStore = new LinkStore(environment.directory().resolve(".link"), fingerprint);
         this.localCredential = InferenceServer.localCredential();
         if (localCredential == null) {
@@ -69,6 +75,12 @@ public final class ConnectionService {
 
     }
 
+    public void onLinkStateChanged(final @NotNull Consumer<Boolean> listener) {
+
+        this.onLinkState = Objects.requireNonNull(listener, "listener");
+
+    }
+
     public synchronized void link(
             final @NotNull InferenceServer source,
             final @NotNull AccountClient.ConnectResult result
@@ -87,6 +99,7 @@ public final class ConnectionService {
             linkStore.save(result.credential());
             source.use(result.credential());
         }
+        onLinkState.accept(true);
         refreshStatus();
 
     }
@@ -100,6 +113,7 @@ public final class ConnectionService {
         final InferenceServer previous = server;
         server = newServer(configs);
         onReplaced.accept(server);
+        onLinkState.accept(server.isLinked());
         previous.shutdown();
         refreshStatus();
 
@@ -170,7 +184,8 @@ public final class ConnectionService {
                 fingerprint,
                 environment.metadata().version(),
                 environment.platform().pluginVersion(),
-                configs.actions().texts().reasons()
+                configs.actions().texts().reasons(),
+                originToken
         );
 
     }

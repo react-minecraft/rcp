@@ -11,6 +11,7 @@ import java.security.KeyPair;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,6 +43,7 @@ public final class AccountClient {
     private final Logger logger;
     private final String fingerprint;
     private final ActionsConfig.ReasonSet reasons;
+    private final @Nullable String originToken;
     private final AtomicLong deviceLogin = new AtomicLong();
 
     AccountClient(
@@ -51,10 +53,23 @@ public final class AccountClient {
             final @NotNull ActionsConfig.ReasonSet reasons
     ) {
 
+        this(server, logger, fingerprint, reasons, null);
+
+    }
+
+    AccountClient(
+            final @NotNull InferenceServer server,
+            final @NotNull Logger logger,
+            final @NotNull String fingerprint,
+            final @NotNull ActionsConfig.ReasonSet reasons,
+            final @Nullable String originToken
+    ) {
+
         this.server = server;
         this.logger = logger;
         this.fingerprint = fingerprint;
         this.reasons = reasons;
+        this.originToken = originToken != null && !originToken.isBlank() ? originToken.strip() : null;
 
     }
 
@@ -97,14 +112,7 @@ public final class AccountClient {
         final KeyPair keys = RequestSigner.newKeyPair();
         return post(
                 CONNECT_PATH,
-                Map.of(
-                        "code",
-                        code,
-                        "fingerprint",
-                        fingerprint,
-                        "public_key",
-                        RequestSigner.publicKey(keys.getPublic())
-                )
+                connectPayload(code, RequestSigner.publicKey(keys.getPublic()))
         ).thenApply(response -> isCurrentAttempt(attempt)
                 ? connectResult(response, keys, attempt)
                 : ConnectResult.refused(reasons.replaced()));
@@ -122,7 +130,7 @@ public final class AccountClient {
 
         final long attempt = beginLogin();
         final KeyPair keys = RequestSigner.newKeyPair();
-        return post(DEVICE_PATH, Map.of("fingerprint", fingerprint)).thenCompose(response -> {
+        return post(DEVICE_PATH, devicePayload()).thenCompose(response -> {
             if (!isCurrentAttempt(attempt)) {
                 return CompletableFuture.completedFuture(ConnectResult.refused(reasons.replaced()));
             }
@@ -208,6 +216,37 @@ public final class AccountClient {
     void cancelPendingLogins() {
 
         deviceLogin.incrementAndGet();
+
+    }
+
+    @NotNull Map<String, Object> connectPayload(
+            final @NotNull String code,
+            final @NotNull String publicKey
+    ) {
+
+        final Map<String, Object> payload = new LinkedHashMap<>(4);
+        payload.put("code", code);
+        payload.put("fingerprint", fingerprint);
+        payload.put("public_key", publicKey);
+        appendOriginToken(payload);
+        return payload;
+
+    }
+
+    @NotNull Map<String, Object> devicePayload() {
+
+        final Map<String, Object> payload = new LinkedHashMap<>(2);
+        payload.put("fingerprint", fingerprint);
+        appendOriginToken(payload);
+        return payload;
+
+    }
+
+    private void appendOriginToken(final @NotNull Map<String, Object> payload) {
+
+        if (originToken != null && !originToken.isBlank()) {
+            payload.put("referral_token", originToken);
+        }
 
     }
 

@@ -7,6 +7,7 @@ import com.g4vrk.react.inference.api.InferenceApi;
 import com.g4vrk.react.inference.command.LinkCommand;
 import com.g4vrk.react.inference.config.InferenceConfigRegistry;
 import com.g4vrk.react.inference.model.AimModelRegistry;
+import com.g4vrk.react.inference.service.ActivationReminder;
 import com.g4vrk.react.inference.service.ConnectionService;
 import com.g4vrk.react.inference.service.ModelService;
 import java.util.List;
@@ -26,6 +27,7 @@ public final class ReactInferenceRCP extends RCPProvider {
 
     private ConnectionService connection;
     private ModelService models;
+    private ActivationReminder reminder;
     private LinkCommand linkCommand;
 
     public ReactInferenceRCP(final @NotNull RCPEnvironment environment) {
@@ -59,6 +61,9 @@ public final class ReactInferenceRCP extends RCPProvider {
         models = new ModelService(environment, connection.server(), configs);
         connection.onReplaced(models::use);
 
+        reminder = new ActivationReminder(environment);
+        connection.onLinkStateChanged(reminder::updateLinked);
+
         linkCommand = new LinkCommand(
                 connection::server,
                 connection::link,
@@ -70,6 +75,7 @@ public final class ReactInferenceRCP extends RCPProvider {
 
         instance = this;
         connection.refreshStatus();
+        reminder.start(connection.server().isLinked());
         final List<String> modelIds = models.models().all().stream().map(model -> model.id().identity()).toList();
         environment.services().register(InferenceApi.class, () -> modelIds);
 
@@ -82,6 +88,9 @@ public final class ReactInferenceRCP extends RCPProvider {
         models.reload(configs);
         linkCommand.reload(actionParser, configs.actions());
         connection.reload(configs);
+        if (reminder != null) {
+            reminder.updateLinked(connection.server().isLinked());
+        }
 
     }
 
@@ -89,6 +98,9 @@ public final class ReactInferenceRCP extends RCPProvider {
     public void onDisable() {
 
         instance = null;
+        if (reminder != null) {
+            reminder.shutdown();
+        }
         if (models != null) {
             models.shutdown();
         }

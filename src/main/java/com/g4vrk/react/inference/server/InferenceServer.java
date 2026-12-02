@@ -86,6 +86,43 @@ public final class InferenceServer {
             final @NotNull ActionsConfig.ReasonSet reasons
     ) {
 
+        this(
+                logger,
+                connectTimeout,
+                callTimeout,
+                credential,
+                fingerprint,
+                rcpVersion,
+                pluginVersion,
+                reasons,
+                null
+        );
+
+    }
+
+    /**
+     * @param logger         logger for connection warnings
+     * @param connectTimeout HTTP connect timeout
+     * @param callTimeout    HTTP request timeout
+     * @param credential     the credential from {@code .link}, or null while the server is not linked
+     * @param fingerprint    hashed server identity
+     * @param rcpVersion     RCP version header value
+     * @param pluginVersion  React plugin version header value
+     * @param reasons        what a failed check or link reports
+     * @param originToken    optional distribution origin token sent during server linking
+     */
+    public InferenceServer(
+            final @NotNull Logger logger,
+            final @NotNull Duration connectTimeout,
+            final @NotNull Duration callTimeout,
+            final @Nullable Credential credential,
+            final @NotNull String fingerprint,
+            final @NotNull String rcpVersion,
+            final @NotNull String pluginVersion,
+            final @NotNull ActionsConfig.ReasonSet reasons,
+            final @Nullable String originToken
+    ) {
+
         this.logger = logger;
         this.callTimeout = callTimeout;
         this.credential = credential;
@@ -102,7 +139,7 @@ public final class InferenceServer {
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
         this.modelUrls = modelUrls();
-        this.account = new AccountClient(this, logger, fingerprint, reasons);
+        this.account = new AccountClient(this, logger, fingerprint, reasons, originToken);
 
     }
 
