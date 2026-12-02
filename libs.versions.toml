@@ -21,6 +21,7 @@ junit-platform = "6.1.3"
 
 cloud-core = { module = "org.incendo:cloud-core", version.ref = "cloud" }
 adventure-api = { module = "net.kyori:adventure-api", version.ref = "adventure" }
+adventure-minimessage = { module = "net.kyori:adventure-text-minimessage", version.ref = "adventure" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 
 lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }

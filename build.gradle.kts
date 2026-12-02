@@ -59,6 +59,7 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.adventure.api)
+    testImplementation(libs.adventure.minimessage)
     testImplementation(libs.slf4j.api)
     testImplementation(libs.configurate.yaml)
     testImplementation(libs.cloud.core)
