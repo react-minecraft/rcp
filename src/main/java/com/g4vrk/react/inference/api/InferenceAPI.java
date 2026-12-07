@@ -11,7 +11,7 @@ import org.jetbrains.annotations.NotNull;
  * {@code RCPEnvironment.services()}.</p>
  */
 @ApiStatus.NonExtendable
-public interface InferenceApi {
+public interface InferenceAPI {
 
     /**
      * Returns an immutable snapshot of the configured model IDs.

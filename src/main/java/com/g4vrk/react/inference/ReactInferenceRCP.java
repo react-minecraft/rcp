@@ -3,7 +3,7 @@ package com.g4vrk.react.inference;
 import com.g4vrk.functionalActions.parser.ActionParser;
 import com.g4vrk.react.api.rcp.environment.RCPEnvironment;
 import com.g4vrk.react.api.rcp.provider.RCPProvider;
-import com.g4vrk.react.inference.api.InferenceApi;
+import com.g4vrk.react.inference.api.InferenceAPI;
 import com.g4vrk.react.inference.command.LinkCommand;
 import com.g4vrk.react.inference.config.InferenceConfigRegistry;
 import com.g4vrk.react.inference.model.AimModelRegistry;
@@ -77,7 +77,7 @@ public final class ReactInferenceRCP extends RCPProvider {
         connection.refreshStatus();
         reminder.start(connection.server().isLinked());
         final List<String> modelIds = models.models().all().stream().map(model -> model.id().identity()).toList();
-        environment.services().register(InferenceApi.class, () -> modelIds);
+        environment.services().register(InferenceAPI.class, () -> modelIds);
 
     }
 
