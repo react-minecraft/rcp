@@ -9,6 +9,7 @@ import com.g4vrk.react.api.rcp.player.RCPPlayer;
 import com.g4vrk.react.api.rcp.player.RotationSample;
 import com.g4vrk.react.inference.model.RequestDispatcher;
 import com.g4vrk.react.inference.model.vector.model.AimFrame;
+import com.g4vrk.react.inference.model.vector.protocol.FrameCodec;
 import com.g4vrk.react.inference.model.vector.session.AimSession;
 import com.g4vrk.react.inference.model.vector.session.AimState;
 import com.g4vrk.schedula.task.TickSchedule;
@@ -225,7 +226,8 @@ public final class AimStreamService {
                 player.uniqueId(),
                 DATASET_COLUMNS,
                 frame.datasetFeatures(),
-                combatActive
+                combatActive,
+                FrameCodec.SCHEMA_VERSION
         ));
         notifySubscribers(player, frame);
 

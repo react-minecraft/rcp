@@ -10,6 +10,7 @@ import com.g4vrk.react.api.rcp.player.RCPPlayer;
 import com.g4vrk.react.api.rcp.player.RotationSample;
 import com.g4vrk.react.inference.config.ActionsConfig;
 import com.g4vrk.react.inference.model.RequestDispatcher;
+import com.g4vrk.react.inference.model.vector.protocol.FrameCodec;
 import com.g4vrk.react.inference.model.vector.session.AimSession;
 import com.g4vrk.react.inference.server.InferenceServer;
 import com.g4vrk.schedula.task.Task;
@@ -85,6 +86,7 @@ final class AimStreamServiceTest {
         assertEquals(1, posted.size());
         final ModelFrameEvent frameEvent = (ModelFrameEvent) posted.get(0);
         assertTrue(frameEvent.inCombat());
+        assertEquals(FrameCodec.SCHEMA_VERSION, frameEvent.schema());
 
         playerInCombat.set(true);
         service.onRotation(player, sample);
