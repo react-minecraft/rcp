@@ -19,6 +19,10 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import org.jetbrains.annotations.NotNull;
@@ -39,6 +43,8 @@ public final class AimStreamService {
     private final Map<UUID, AimSession> playerData = new ConcurrentHashMap<>();
     private final CopyOnWriteArrayList<Subscription> subscriptions = new CopyOnWriteArrayList<>();
     private final BiConsumer<RCPPlayer, AimSession> onFrame;
+    private final Executor frameExecutor;
+    private final @Nullable ExecutorService ownedExecutor;
     private volatile long combatTicks;
     private volatile boolean closed;
 
@@ -49,12 +55,36 @@ public final class AimStreamService {
             final @NotNull BiConsumer<RCPPlayer, AimSession> onFrame
     ) {
 
+        this(environment, dispatcher, combatTicks, onFrame, false);
+
+    }
+
+    public AimStreamService(
+            final @NotNull RCPEnvironment environment,
+            final @NotNull RequestDispatcher dispatcher,
+            final long combatTicks,
+            final @NotNull BiConsumer<RCPPlayer, AimSession> onFrame,
+            final boolean asyncFrameProcessing
+    ) {
+
         this.environment = environment;
         this.dispatcher = dispatcher;
         this.events = environment.listeners();
         this.scheduler = environment.scheduler();
         this.combatTicks = Math.max(1L, combatTicks);
         this.onFrame = onFrame;
+        if (asyncFrameProcessing) {
+            final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
+                final Thread thread = new Thread(runnable, "React-Vector-Frames");
+                thread.setDaemon(true);
+                return thread;
+            });
+            this.ownedExecutor = worker;
+            this.frameExecutor = worker;
+        } else {
+            this.ownedExecutor = null;
+            this.frameExecutor = Runnable::run;
+        }
 
     }
 
@@ -169,6 +199,9 @@ public final class AimStreamService {
     public void shutdown() {
 
         closed = true;
+        if (ownedExecutor != null) {
+            ownedExecutor.shutdown();
+        }
         subscriptions.clear();
         for (final UUID uuid : List.copyOf(playerData.keySet())) {
             synchronized (dispatcher.playerLock(uuid)) {
@@ -196,24 +229,64 @@ public final class AimStreamService {
             return;
         }
         final UUID uuid = player.uniqueId();
+        if (generation != dispatcher.inputGeneration(uuid)
+                || !player.platform().online()
+                || playerData.get(uuid) != data
+                || !data.combatActivity.isActive()) {
+            synchronized (dispatcher.playerLock(uuid)) {
+                synchronized (data) {
+                    if (!closed
+                            && generation == dispatcher.inputGeneration(uuid)
+                            && playerData.get(uuid) == data
+                            && data.isCurrent(state)
+                            && !data.combatActivity.isActive()) {
+                        data.clearHistory();
+                    }
+                }
+            }
+            return;
+        }
+        final AimSnapshot snapshot = environment.platform().aimSnapshot(player.platform(), state.targetEntityId());
+        try {
+            frameExecutor.execute(() -> processFrame(player, data, state, generation, yaw, pitch, snapshot));
+        } catch (final RejectedExecutionException ignored) {
+            /*
+             * Closed while shutting down this model stream.
+             */
+        }
+
+    }
+
+    private void processFrame(
+            final @NotNull RCPPlayer player,
+            final @NotNull AimSession data,
+            final @NotNull AimState state,
+            final long generation,
+            final float yaw,
+            final float pitch,
+            final @Nullable AimSnapshot snapshot
+    ) {
+
+        if (closed) {
+            return;
+        }
+        final UUID uuid = player.uniqueId();
         final AimFrame frame;
         final boolean combatActive;
         synchronized (dispatcher.playerLock(uuid)) {
             synchronized (data) {
                 if (closed
                         || generation != dispatcher.inputGeneration(uuid)
-                        || !player.platform().online()
                         || playerData.get(uuid) != data
                         || !data.isCurrent(state)) {
                     return;
                 }
-                final AimSnapshot snapshot = environment.platform().aimSnapshot(player.platform(), state.targetEntityId());
-                frame = state.capture(snapshot, yaw, pitch);
                 combatActive = data.combatActivity.isActive();
                 if (!combatActive) {
                     data.clearHistory();
                     return;
                 }
+                frame = state.capture(snapshot, yaw, pitch);
                 data.push(frame);
                 onFrame.accept(player, data);
             }

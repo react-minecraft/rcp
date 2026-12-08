@@ -39,7 +39,7 @@ public final class VectorModel implements AimModel {
     ) {
 
         this.dispatcher = dispatcher;
-        this.stream = new AimStreamService(environment, dispatcher, combatTicks, this::onFrame);
+        this.stream = new AimStreamService(environment, dispatcher, combatTicks, this::onFrame, true);
 
     }
 

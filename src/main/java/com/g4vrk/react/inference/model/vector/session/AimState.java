@@ -23,21 +23,17 @@ public final class AimState {
     private float lastDeltaPitch;
     private float lastAccelYaw;
     private float lastAccelPitch;
-    private int targetEntityId = -1;
+    private volatile int targetEntityId = -1;
 
     public void onAttack(final int targetEntityId) {
 
-        synchronized (lock) {
-            this.targetEntityId = targetEntityId;
-        }
+        this.targetEntityId = targetEntityId;
 
     }
 
     public int targetEntityId() {
 
-        synchronized (lock) {
-            return targetEntityId;
-        }
+        return targetEntityId;
 
     }
 

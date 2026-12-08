@@ -14,7 +14,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import org.jetbrains.annotations.NotNull;
@@ -31,6 +35,7 @@ import org.slf4j.Logger;
 public final class RequestDispatcher {
 
     private static final int MAX_ERROR_BODY_CHARS = 256;
+    private static final AtomicInteger DISPATCH_THREAD_ID = new AtomicInteger();
 
     private final RCPEnvironment environment;
     private volatile InferenceServer server;
@@ -38,6 +43,11 @@ public final class RequestDispatcher {
     private final Map<UUID, SlotState> players = new ConcurrentHashMap<>();
     private final PlayerInputGuard inputGuards = new PlayerInputGuard();
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final ExecutorService dispatchExecutor = Executors.newFixedThreadPool(2, runnable -> {
+        final Thread thread = new Thread(runnable, "React-Inference-Dispatch-" + DISPATCH_THREAD_ID.incrementAndGet());
+        thread.setDaemon(true);
+        return thread;
+    });
 
     public RequestDispatcher(
             final @NotNull RCPEnvironment environment,
@@ -139,6 +149,30 @@ public final class RequestDispatcher {
             return;
         }
         try {
+            dispatchExecutor.execute(() -> dispatchNow(player, model, claim, activeServer, epoch, name, encoder));
+        } catch (final RejectedExecutionException ignored) {
+            cancel(claim);
+        }
+
+    }
+
+    private void dispatchNow(
+            final @NotNull RCPPlayer player,
+            final @NotNull AimModel model,
+            final @NotNull Claim claim,
+            final @NotNull InferenceServer activeServer,
+            final long epoch,
+            final @NotNull String name,
+            final @NotNull Function<String, InferencePayload> encoder
+    ) {
+
+        final SlotState slots = claim.slots;
+        final long generation = claim.generation;
+        if (closed.get() || !activeServer.isCurrent(epoch) || slots.generation.get() != generation) {
+            cancel(claim);
+            return;
+        }
+        try {
             activeServer.callAsync(encoder.apply(activeServer.accessToken()), model.id()).whenComplete((response, failure) -> {
                 InferenceResult resultToFire = null;
                 try {
@@ -214,6 +248,7 @@ public final class RequestDispatcher {
     public void shutdown() {
 
         closed.set(true);
+        dispatchExecutor.shutdown();
         inputGuards.invalidateAll();
         for (final UUID player : List.copyOf(players.keySet())) {
             synchronized (playerLock(player)) {
