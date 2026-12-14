@@ -143,4 +143,24 @@ final class AccountClientTest {
 
     }
 
+    @Test
+    void readsUpdateAndNeedIconFromTheHeartbeatAnswer() {
+
+        final AccountClient.HeartbeatResult both = AccountClient.heartbeatResult(
+                200,
+                "{\"update\":true,\"need_icon\":true,\"x\":1}"
+        );
+        assertTrue(both.accepted());
+        assertTrue(both.update());
+        assertTrue(both.needIcon());
+
+        assertFalse(AccountClient.heartbeatResult(200, "{}").update());
+        assertFalse(AccountClient.heartbeatResult(200, "{\"update\":\"yes\"}").update());
+        assertFalse(AccountClient.heartbeatResult(200, "").update());
+        assertFalse(AccountClient.heartbeatResult(200, "not json").update());
+        assertFalse(AccountClient.heartbeatResult(500, "{\"update\":true}").update());
+        assertFalse(AccountClient.heartbeatResult(500, "{\"update\":true}").accepted());
+
+    }
+
 }

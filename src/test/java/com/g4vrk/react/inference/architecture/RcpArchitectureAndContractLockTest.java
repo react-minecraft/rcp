@@ -210,12 +210,14 @@ final class RcpArchitectureAndContractLockTest {
     void configRegistryValidatesPositiveLimitsAndServerRejectsClosedCalls() {
 
         final ConnectionConfig validConnection = new ConnectionConfig(
-                new ConnectionConfig.TimeoutConfig(Duration.ofSeconds(1), Duration.ofSeconds(5))
+                new ConnectionConfig.TimeoutConfig(Duration.ofSeconds(1), Duration.ofSeconds(5)),
+                true,
+                true
         );
         assertThrows(
                 IllegalArgumentException.class,
                 () -> InferenceConfigRegistry.validate(
-                        new ConnectionConfig(new ConnectionConfig.TimeoutConfig(Duration.ZERO, Duration.ofSeconds(5))),
+                        new ConnectionConfig(new ConnectionConfig.TimeoutConfig(Duration.ZERO, Duration.ofSeconds(5)), true, true),
                         new FlowerConfig(1),
                         new VectorConfig(100L)
                 )

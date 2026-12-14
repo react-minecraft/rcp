@@ -30,6 +30,7 @@ public final class AccountClient {
 
     private static final String CHECK_PATH = "/api/v1/auth/check";
     private static final String CONNECT_PATH = "/api/v1/auth/connect";
+    private static final String HEARTBEAT_PATH = "/api/v1/auth/heartbeat";
     private static final String DEVICE_PATH = "/api/v1/auth/device";
     private static final String DEVICE_TOKEN_PATH = "/api/v1/auth/device/token";
     private static final long DEFAULT_POLL_INTERVAL_SECONDS = 3L;
@@ -116,6 +117,43 @@ public final class AccountClient {
         ).thenApply(response -> isCurrentAttempt(attempt)
                 ? connectResult(response, keys, attempt)
                 : ConnectResult.refused(reasons.replaced()));
+
+    }
+
+    /**
+     * Reports the state of the server to the site, which shows it on the server's page.
+     *
+     * @param payload the fields of the heartbeat
+     */
+    public @NotNull CompletableFuture<HeartbeatResult> heartbeat(final @NotNull Map<String, Object> payload) {
+
+        return post(HEARTBEAT_PATH, payload).thenApply(response -> heartbeatResult(
+                response.statusCode(),
+                isSuccessful(response) ? new String(response.body(), StandardCharsets.UTF_8) : ""
+        ));
+
+    }
+
+    /**
+     * Reads the answer to a heartbeat: unknown fields and a body that is not a JSON object are ignored.
+     */
+    static @NotNull HeartbeatResult heartbeatResult(
+            final int status,
+            final @NotNull String body
+    ) {
+
+        boolean needIcon = false;
+        boolean update = false;
+        if (status >= 200 && status < 300) {
+            try {
+                final Map<String, Object> answer = InferenceJsonCodec.readObject(body);
+                needIcon = Boolean.TRUE.equals(answer.get("need_icon"));
+                update = Boolean.TRUE.equals(answer.get("update"));
+            } catch (final RuntimeException ignored) {
+                // An answer without a body still means the heartbeat arrived.
+            }
+        }
+        return new HeartbeatResult(status, needIcon, update);
 
     }
 
@@ -530,6 +568,27 @@ public final class AccountClient {
         static @NotNull ConnectResult refused(final @NotNull String detail) {
 
             return new ConnectResult(null, "", Map.of(), detail, -1L);
+
+        }
+
+    }
+
+    /**
+     * The answer to a heartbeat.
+     *
+     * @param status   HTTP status of the answer
+     * @param needIcon whether the site asks for the icon bytes again
+     * @param update   whether the site asks the server to download the latest releases
+     */
+    public record HeartbeatResult(
+            int status,
+            boolean needIcon,
+            boolean update
+    ) {
+
+        public boolean accepted() {
+
+            return status >= 200 && status < 300;
 
         }
 

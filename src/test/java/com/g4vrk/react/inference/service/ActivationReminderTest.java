@@ -359,7 +359,7 @@ final class ActivationReminderTest {
                 }
         );
         final InferenceConfigRegistry configs = new InferenceConfigRegistry(
-                new ConnectionConfig(new ConnectionConfig.TimeoutConfig(Duration.ofSeconds(1), Duration.ofSeconds(5))),
+                new ConnectionConfig(new ConnectionConfig.TimeoutConfig(Duration.ofSeconds(1), Duration.ofSeconds(5)), true, true),
                 new FlowerConfig(1),
                 new VectorConfig(64L),
                 new ActionsConfig(
@@ -647,7 +647,7 @@ final class ActivationReminderTest {
     private static @NotNull InferenceConfigRegistry testConfigs() {
 
         return new InferenceConfigRegistry(
-                new ConnectionConfig(new ConnectionConfig.TimeoutConfig(Duration.ofSeconds(1), Duration.ofSeconds(5))),
+                new ConnectionConfig(new ConnectionConfig.TimeoutConfig(Duration.ofSeconds(1), Duration.ofSeconds(5)), true, true),
                 new FlowerConfig(1),
                 new VectorConfig(64L),
                 new ActionsConfig(

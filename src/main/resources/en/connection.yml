@@ -10,5 +10,17 @@ timeouts:
   # How long to wait for the answer to one request
   call: 10s
 
+# Whether the server tells www.react-ac.space once a minute that it is online, so its page shows the status.
+# It sends: players online and the limit, the MOTD (plain text), server-icon.png (only when it changes),
+# TPS, MSPT, JVM memory and CPU load, the Minecraft version, the platform (Paper, Folia...), the React and RCP versions and the uptime.
+# No player names, IP addresses or settings are sent. Set to false to send nothing.
+heartbeat: true
+
+# Whether the site may ask this server to download the latest React and RCP releases from GitHub.
+# The React plugin does the update with its signed-release check and its update/*.yml settings (enabled, pin).
+# The jars are only staged and replace the old ones on the next restart; nothing is loaded while the server runs.
+# Set to false to never download updates on request.
+remote-update: true
+
 # Не меняйте / Do not change
 config-version: 1

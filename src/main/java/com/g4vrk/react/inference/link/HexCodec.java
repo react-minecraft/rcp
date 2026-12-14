@@ -5,14 +5,14 @@ import org.jetbrains.annotations.NotNull;
 /**
  * Encodes binary hashes as lowercase hexadecimal for Java 16 runtimes.
  */
-final class HexCodec {
+public final class HexCodec {
 
     private static final char[] DIGITS = "0123456789abcdef".toCharArray();
 
     private HexCodec() {
     }
 
-    static @NotNull String encode(final byte @NotNull [] bytes) {
+    public static @NotNull String encode(final byte @NotNull [] bytes) {
 
         final char[] encoded = new char[bytes.length * 2];
         for (int index = 0; index < bytes.length; index++) {

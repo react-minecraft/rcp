@@ -17,7 +17,9 @@ final class InferenceConfigRegistryTest {
     void validatesActionsTextSetAndReasonSetNonNull() {
 
         final ConnectionConfig connection = new ConnectionConfig(
-                new ConnectionConfig.TimeoutConfig(Duration.ofSeconds(1), Duration.ofSeconds(5))
+                new ConnectionConfig.TimeoutConfig(Duration.ofSeconds(1), Duration.ofSeconds(5)),
+                true,
+                true
         );
         final FlowerConfig flower = new FlowerConfig(1);
         final VectorConfig vector = new VectorConfig(64L);
