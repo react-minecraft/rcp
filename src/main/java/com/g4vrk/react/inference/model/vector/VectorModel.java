@@ -81,7 +81,9 @@ public final class VectorModel implements AimModel {
             final float @NotNull [] sample
     ) {
 
-        stream.onRotation(player, sample);
+        if (player.inCombat() && (stream.observed() || dispatcher.acceptsFrames(player, ID))) {
+            stream.onRotation(player, sample);
+        }
 
     }
 

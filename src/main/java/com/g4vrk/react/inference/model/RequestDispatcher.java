@@ -91,6 +91,19 @@ public final class RequestDispatcher {
     }
 
     /**
+     * Whether new frames can feed this model. A request already in flight does not
+     * turn collection off. The next inference still needs the intervening samples.
+     */
+    public boolean acceptsFrames(
+            final @NotNull RCPPlayer player,
+            final @NotNull ModelId model
+    ) {
+
+        return !closed.get() && player.checked() && server.isModelEnabled(model);
+
+    }
+
+    /**
      * Claims the model's request slot for the player.
      *
      * @return the claim, or null when the dispatcher is closed, the player is not checked,
@@ -101,7 +114,7 @@ public final class RequestDispatcher {
             final @NotNull ModelId model
     ) {
 
-        if (closed.get() || !player.checked() || !server.isModelEnabled(model)) {
+        if (!acceptsFrames(player, model)) {
             return null;
         }
         final SlotState slots = slots(player.uniqueId());

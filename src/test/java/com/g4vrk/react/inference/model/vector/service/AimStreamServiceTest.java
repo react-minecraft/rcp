@@ -10,6 +10,7 @@ import com.g4vrk.react.api.rcp.player.RCPPlayer;
 import com.g4vrk.react.api.rcp.player.RotationSample;
 import com.g4vrk.react.inference.config.ActionsConfig;
 import com.g4vrk.react.inference.model.RequestDispatcher;
+import com.g4vrk.react.inference.model.vector.VectorModel;
 import com.g4vrk.react.inference.model.vector.protocol.FrameCodec;
 import com.g4vrk.react.inference.model.vector.session.AimSession;
 import com.g4vrk.react.inference.server.InferenceServer;
@@ -103,15 +104,72 @@ final class AimStreamServiceTest {
 
     }
 
+    @Test
+    void disabledVectorDoesNotScheduleWorldReadsUnlessSomeoneConsumesFrames() throws Exception {
+
+        final List<Runnable> scheduled = new ArrayList<>();
+        final AtomicBoolean listening = new AtomicBoolean();
+        final RCPEnvironment environment = environmentProxy(scheduled, new ArrayList<>(), listening);
+        final InferenceServer server = new InferenceServer(
+                NOPLogger.NOP_LOGGER,
+                Duration.ofSeconds(1),
+                Duration.ofSeconds(1),
+                null,
+                "fp",
+                "2.0.0",
+                "2.0.0",
+                new ActionsConfig.ReasonSet("nl", "rep", "exp", "http")
+        );
+        final RequestDispatcher dispatcher = new RequestDispatcher(environment, server);
+        final VectorModel model = new VectorModel(environment, dispatcher, 64);
+        final RCPPlayer player = playerProxy(UUID.randomUUID(), new AtomicBoolean(true));
+        final float[] sample = new float[RotationSample.STRIDE];
+        try {
+            model.onAttack(player, 42);
+            model.onRotation(player, sample);
+            assertTrue(scheduled.isEmpty());
+            listening.set(true);
+            model.onRotation(player, sample);
+            assertEquals(1, scheduled.size());
+            listening.set(false);
+            try (final AutoCloseable ignored = model.stream().subscribe(p -> true, (p, frame) -> {
+
+            })) {
+                model.onRotation(player, sample);
+                assertEquals(2, scheduled.size());
+            }
+            model.onRotation(player, sample);
+            assertEquals(2, scheduled.size());
+        } finally {
+            model.shutdown();
+            dispatcher.shutdown();
+            server.shutdown();
+        }
+
+    }
+
     private static RCPEnvironment environmentProxy(
             final List<Runnable> scheduled,
             final List<Event> posted
+    ) {
+
+        return environmentProxy(scheduled, posted, new AtomicBoolean(true));
+
+    }
+
+    private static RCPEnvironment environmentProxy(
+            final List<Runnable> scheduled,
+            final List<Event> posted,
+            final AtomicBoolean listening
     ) {
 
         final ListenerRegistry listeners = (ListenerRegistry) Proxy.newProxyInstance(
                 ListenerRegistry.class.getClassLoader(),
                 new Class<?>[] {ListenerRegistry.class},
                 (proxy, method, args) -> {
+                    if (method.getName().equals("hasListeners")) {
+                        return listening.get();
+                    }
                     if (method.getName().equals("post") && args != null && args.length == 1) {
                         posted.add((Event) args[0]);
                     }

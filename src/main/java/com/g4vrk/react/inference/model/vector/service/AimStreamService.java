@@ -47,6 +47,7 @@ public final class AimStreamService {
     private final @Nullable ExecutorService ownedExecutor;
     private volatile long combatTicks;
     private volatile boolean closed;
+    private volatile boolean assumeListeners;
 
     public AimStreamService(
             final @NotNull RCPEnvironment environment,
@@ -175,6 +176,24 @@ public final class AimStreamService {
                 () -> capture(player, data, state, generation, yaw, pitch),
                 CAPTURE_SCHEDULE
         );
+
+    }
+
+    /**
+     * Frame subscribers can be active even when the server has no Vector plan.
+     * Older API 2 runtimes cannot advertise their listeners, so keep emitting there.
+     */
+    public boolean observed() {
+
+        if (this.assumeListeners || !this.subscriptions.isEmpty()) {
+            return true;
+        }
+        try {
+            return this.events.hasListeners(ModelFrameEvent.class);
+        } catch (final NoSuchMethodError legacy) {
+            this.assumeListeners = true;
+            return true;
+        }
 
     }
 
