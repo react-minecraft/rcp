@@ -1,0 +1,54 @@
+# Wire contract vectors shared by the Rust gateway (crates/react-raw-wire), the Python
+# reference codecs (app/api/*_protocol.py) and the Java client (rcp FrameCodec/FlowerCodec).
+#
+# Identical copies live in:
+#   backend-split/shared/protocol/contract-vectors.txt
+#   rcp/src/test/resources/protocol/contract-vectors.txt
+# Both test suites compare the copies when the sibling checkout exists. Change both files in
+# the same change set and only together with the codecs on both sides.
+#
+# Format: key=value, split at the first '='. Lines starting with '#' are comments. Hex is
+# lowercase without separators. fbs.* values are the schema files with comments and the
+# namespace statement removed and all whitespace collapsed to single spaces.
+
+schema.vector.version=2
+schema.vector.hash=b6e9e126d24af9bfeca4926b0c385bcd68f807b6baaf027934ec88cf14486c06
+schema.vector.channels=23
+schema.vector.model_id=2
+schema.flower.channels=8
+schema.flower.response_version=2
+gaib.response.header_bytes=14
+
+fbs.flower_request=table FlowerRequest { token:string; player_name:string; frames:[float]; } root_type FlowerRequest; file_identifier "GAFQ";
+fbs.flower_response=enum DeploymentMode:ubyte { Observe = 0, Enforce = 1, Unknown = 255 } table FlowerResponse { cheat_probability:double; schema_version:uint; decision_threshold:double = -1.0; deployment_mode:DeploymentMode = Unknown; enforcement_enabled:bool = false; run_id:string; } root_type FlowerResponse; file_identifier "GAFR";
+fbs.vector_request=table InferenceRequest { token:string; frame_count:uint; features:[float]; model_id:uint; schema_version:uint; player_name:string; schema_hash:string; supports_observation:bool = false; } root_type InferenceRequest; file_identifier "GAIQ";
+fbs.vector_response=enum DeploymentMode:ubyte { Observe = 0, Enforce = 1 } table InferenceResponse { schema_version:uint; cheat_probability:double; decision_threshold:double; deployment_mode:DeploymentMode = Observe; enforcement_enabled:bool = false; run_id:string; } root_type InferenceResponse; file_identifier "GAIR";
+
+# Java client requests, token "tok", player "Steve".
+# gafq.java: FlowerCodec.encodeRequest({1, 2, -0.5, 4, 0.125, 0, -3, 8}). The codec takes
+# (pitch, yaw) pairs and writes (yaw, pitch), so the wire frames are {2, 1, 4, -0.5, 0, 0.125, 8, -3}.
+gafq.java=140000004741465100000a001000040008000c000a0000000c000000100000001800000003000000746f6b0005000000537465766500000008000000000000400000803f00008040000000bf000000000000003e00000041000040c0
+# gaiq.java.batch6: FrameCodec.encodeBatch with two AimFrames.
+#   frame 0: base {1.5, -0.25, 0.5, -0.125, 0.25, 2, 0, 0}, ROTATION_PRESENT=1, PITCH=12.5
+#   frame 1: base {-2.25, 0, 0, 0, 0, 0, 0, 0}, PITCH=10, HELD_ITEM_CLASS=3, PLAYER_PING=50
+# PLAYER_PING is dataset-only and never reaches the wire (23 inference channels per frame).
+gaiq.java.batch6=0100580100001c0000004741495114002400200018001c00140010000c000800070014000000000000012400000068000000020000000200000002000000640000000400000003000000746f6b004000000062366539653132366432346166396266656361343932366230633338356263643638663830376236626161663032373933346563383863663134343836633036000000000500000053746576650000002e0000000000c03f000080be0000003f000000be0000803e0000004000000000000000000000803f0000484100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010c000000000000000000000000000000000000000000000000000000000000000000000204100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004040
+
+# Rust gateway responses (react_raw_wire::build_flower_response / build_vector_response).
+#   *.enforce:      probability 0.75, threshold 0.6, Enforce, enforcement true,  run "contract-run"
+#   *.observe:      probability 0.25, threshold 0.6, Observe, enforcement false, run "contract-run"
+#   *.empty-run-id: like enforce (Flower) or observe (Vector) with run_id ""
+# Known mismatches pinned by the tests (see "Запросы" in PLAN-backend.md / PLAN-plugin.md):
+#   gafr.rust.observe omits enforcement_enabled (slot 12); rcp and the Python reference
+#   require the field, so they reject it. Both *.empty-run-id are rejected by rcp.
+gafr.rust.enforce=1c0000004741465200000000100028001c0018000c000b000a000400100000002400000000000101333333333333e33f0000000002000000000000000000e83f000000000c000000636f6e74726163742d72756e00000000
+gafr.rust.observe=1c0000004741465200000000100028001c0018000c000b0000000400100000002400000000000000333333333333e33f0000000002000000000000000000d03f000000000c000000636f6e74726163742d72756e00000000
+gafr.rust.empty-run-id=1c0000004741465200000000100024001c0018000c000b000a000400100000002000000000000101333333333333e33f0000000002000000000000000000e83f0000000000000000
+gaib.rust.enforce=474149420100000000000000e83f1c0000004741495200000000100020001c0014000c000b000a000400100000001c00000000000101333333333333e33f000000000000e83f020000000c000000636f6e74726163742d72756e00000000
+gaib.rust.observe=474149420100000000000000d03f180000004741495210001c001800100008000000000004001000000018000000333333333333e33f000000000000d03f020000000c000000636f6e74726163742d72756e00000000
+gaib.rust.empty-run-id=474149420100000000000000d03f1800000047414952100020001c0010000800000000000400100000001c000000333333333333e33f000000000000d03f00000000020000000000000000000000
+
+# Python reference encoder (app/api/flower_protocol.encode_response(0.25, 0.6, mode="observe",
+# run_id="contract-run")). Differs from gafr.rust.observe only in slot 12: the Python encoder
+# always writes enforcement_enabled. For Enforce the Python bytes equal gafr.rust.enforce.
+gafr.python.observe=1c0000004741465200000000100028001c0018000c000b000a000400100000002400000000000000333333333333e33f0000000002000000000000000000d03f000000000c000000636f6e74726163742d72756e00000000
