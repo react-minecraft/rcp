@@ -87,4 +87,100 @@ class InferenceJsonCodecTest {
 
     }
 
+    @Test
+    void rejectsIncompleteDocumentsAndStructures() {
+
+        final String[] malformed = {
+                "",
+                "   ",
+                "{",
+                "{\"a\"",
+                "{\"a\" 1}",
+                "{\"a\":1,}",
+                "{\"a\":[1,]}",
+                "{\"a\":[1 2]}",
+                "{1:2}",
+                "{\"a\":tru}",
+                "{\"a\":nul}",
+                "{\"a\":truex}",
+                "\"text\"",
+                "null"
+        };
+        for (final String json : malformed) {
+            assertThrows(IllegalArgumentException.class, () -> InferenceJsonCodec.readObject(json), json);
+        }
+
+    }
+
+    @Test
+    void numbersFollowTheJsonGrammar() {
+
+        assertEquals(0.0D, InferenceJsonCodec.readObject("{\"n\":-0}").get("n"));
+        assertEquals(0.01D, InferenceJsonCodec.readObject("{\"n\":1E-2}").get("n"));
+        assertEquals(250.0D, InferenceJsonCodec.readObject("{\"n\":2.5e+2}").get("n"));
+        assertEquals(0.0D, InferenceJsonCodec.readObject("{\"n\":1e-400}").get("n"));
+
+        for (final String number : new String[] {"01", "-", "1.", ".5", "1e", "1e+", "+1", "1e400", "-1e400", "0x10"}) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> InferenceJsonCodec.readObject("{\"n\":" + number + "}"),
+                    number
+            );
+        }
+
+    }
+
+    @Test
+    void stringsDecodeEscapesAndRejectRawControlCharacters() {
+
+        final Map<String, Object> parsed = InferenceJsonCodec.readObject(
+                "{\"s\":\"\\u0041\\/\\b\\f\\r\\t\\ud83d\\ude00\"}");
+        assertEquals("A/\b\f\r\t\uD83D\uDE00", parsed.get("s"));
+
+        final String[] malformed = {
+                "{\"s\":\"a\u0001b\"}",
+                "{\"s\":\"a\tb\"}",
+                "{\"s\":\"\\x\"}",
+                "{\"s\":\"\\u12\"}",
+                "{\"s\":\"\\u12G4\"}",
+                "{\"s\":\"unterminated}",
+                "{\"s\":\"\\"
+        };
+        for (final String json : malformed) {
+            assertThrows(IllegalArgumentException.class, () -> InferenceJsonCodec.readObject(json), json);
+        }
+
+    }
+
+    @Test
+    void deepNestingIsRejectedWithoutExhaustingTheStack() {
+
+        assertEquals(1, InferenceJsonCodec.readObject("{\"a\":" + "[".repeat(16) + "]".repeat(16) + "}").size());
+
+        final String deep = "{\"a\":" + "[".repeat(10_000) + "]".repeat(10_000) + "}";
+        assertThrows(IllegalArgumentException.class, () -> InferenceJsonCodec.readObject(deep));
+
+        Map<String, Object> nested = Map.of();
+        for (int depth = 0; depth < 100; depth++) {
+            nested = Map.of("a", nested);
+        }
+        final Map<String, Object> tooDeep = nested;
+        assertThrows(IllegalArgumentException.class, () -> InferenceJsonCodec.writeObject(tooDeep));
+
+    }
+
+    @Test
+    void writerEscapesControlCharactersAndRejectsUnsupportedValues() {
+
+        final String json = InferenceJsonCodec.writeObject(Map.of("s", "\u0001\b\f\r\t"));
+        assertEquals("{\"s\":\"\\u0001\\b\\f\\r\\t\"}", json);
+        assertEquals("\u0001\b\f\r\t", InferenceJsonCodec.readObject(json).get("s"));
+        assertEquals("{\"n\":5}", InferenceJsonCodec.writeObject(Map.of("n", 5)));
+
+        assertThrows(IllegalArgumentException.class, () -> InferenceJsonCodec.writeObject(Map.of("m", Map.of(1, "x"))));
+        assertThrows(IllegalArgumentException.class, () -> InferenceJsonCodec.writeObject(Map.of("v", new Object())));
+        assertThrows(IllegalArgumentException.class, () -> InferenceJsonCodec.writeObject(Map.of("v", Float.POSITIVE_INFINITY)));
+
+    }
+
 }
