@@ -22,7 +22,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
@@ -138,18 +137,18 @@ class WireContractVectorsTest {
     }
 
     /**
-     * Pins the mismatches listed in the "Запросы" sections of PLAN-backend.md and PLAN-plugin.md.
+     * Decodes the Rust Flower responses that used to differ from the Python reference.
      *
-     * <p>The Rust gateway omits {@code enforcement_enabled} when it is false and writes empty run
-     * identifiers verbatim; RCP rejects both. Flip these assertions only together with the
-     * vectors once one side changes.</p>
+     * <p>The gateway now always writes {@code enforcement_enabled} and leaves an empty run
+     * identifier out, so observation-mode answers and answers without a run id decode.</p>
      */
     @Test
-    void rejectsRustResponsesWithKnownMismatches() {
+    void decodesRustObserveAndRunlessResponses() {
 
-        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(bytes("gafr.rust.observe")));
-        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(bytes("gafr.rust.empty-run-id")));
-        assertThrows(IllegalArgumentException.class, () -> FrameCodec.decodePrediction(bytes("gaib.rust.empty-run-id")));
+        assertEquals(vector("gafr.python.observe"), vector("gafr.rust.observe"));
+        assertEquals(new ModelAnswer(0.25D, 0.6D, false, "contract-run"), FlowerCodec.decodeAnswer(bytes("gafr.rust.observe")));
+        assertEquals(new ModelAnswer(0.75D, 0.6D, true, null), FlowerCodec.decodeAnswer(bytes("gafr.rust.empty-run-id")));
+        assertEquals(new FrameCodec.Prediction(0.25D, 0.6D, false, ""), FrameCodec.decodePrediction(bytes("gaib.rust.empty-run-id")));
 
     }
 

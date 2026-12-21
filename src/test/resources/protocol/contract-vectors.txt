@@ -15,6 +15,13 @@ schema.vector.version=2
 schema.vector.hash=b6e9e126d24af9bfeca4926b0c385bcd68f807b6baaf027934ec88cf14486c06
 schema.vector.channels=23
 schema.vector.model_id=2
+# Legacy schema 1 (version 0: same layout, no hash). The gateway and the Python reference project
+# legacy frames onto the current channels: legacy_projection lists the legacy index of each
+# current channel, in current channel order. Responses to legacy requests carry schema 1.
+schema.vector.legacy_version=1
+schema.vector.legacy_hash=752f11dc8f2203c46bccdbe02737be0bbe2e1780327247e6c782820a5a061fd3
+schema.vector.legacy_channels=44
+schema.vector.legacy_projection=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,22,43
 schema.flower.channels=8
 schema.flower.response_version=2
 gaib.response.header_bytes=14
@@ -38,17 +45,17 @@ gaiq.java.batch6=0100580100001c0000004741495114002400200018001c00140010000c00080
 #   *.enforce:      probability 0.75, threshold 0.6, Enforce, enforcement true,  run "contract-run"
 #   *.observe:      probability 0.25, threshold 0.6, Observe, enforcement false, run "contract-run"
 #   *.empty-run-id: like enforce (Flower) or observe (Vector) with run_id ""
-# Known mismatches pinned by the tests (see "Запросы" in PLAN-backend.md / PLAN-plugin.md):
-#   gafr.rust.observe omits enforcement_enabled (slot 12); rcp and the Python reference
-#   require the field, so they reject it. Both *.empty-run-id are rejected by rcp.
+# Flower responses always carry enforcement_enabled (slot 12), so gafr.rust.observe equals
+# gafr.python.observe. An empty run_id is left out (absent field), as the Python encoder does;
+# rcp and the Python reference accept all six vectors.
 gafr.rust.enforce=1c0000004741465200000000100028001c0018000c000b000a000400100000002400000000000101333333333333e33f0000000002000000000000000000e83f000000000c000000636f6e74726163742d72756e00000000
-gafr.rust.observe=1c0000004741465200000000100028001c0018000c000b0000000400100000002400000000000000333333333333e33f0000000002000000000000000000d03f000000000c000000636f6e74726163742d72756e00000000
-gafr.rust.empty-run-id=1c0000004741465200000000100024001c0018000c000b000a000400100000002000000000000101333333333333e33f0000000002000000000000000000e83f0000000000000000
+gafr.rust.observe=1c0000004741465200000000100028001c0018000c000b000a000400100000002400000000000000333333333333e33f0000000002000000000000000000d03f000000000c000000636f6e74726163742d72756e00000000
+gafr.rust.empty-run-id=180000004741465200000e002000180014000800070006000e00000000000101333333333333e33f0000000002000000000000000000e83f
 gaib.rust.enforce=474149420100000000000000e83f1c0000004741495200000000100020001c0014000c000b000a000400100000001c00000000000101333333333333e33f000000000000e83f020000000c000000636f6e74726163742d72756e00000000
 gaib.rust.observe=474149420100000000000000d03f180000004741495210001c001800100008000000000004001000000018000000333333333333e33f000000000000d03f020000000c000000636f6e74726163742d72756e00000000
-gaib.rust.empty-run-id=474149420100000000000000d03f1800000047414952100020001c0010000800000000000400100000001c000000333333333333e33f000000000000d03f00000000020000000000000000000000
+gaib.rust.empty-run-id=474149420100000000000000d03f140000004741495200000a001c0018000c0004000a000000333333333333e33f000000000000d03f0000000002000000
 
 # Python reference encoder (app/api/flower_protocol.encode_response(0.25, 0.6, mode="observe",
-# run_id="contract-run")). Differs from gafr.rust.observe only in slot 12: the Python encoder
-# always writes enforcement_enabled. For Enforce the Python bytes equal gafr.rust.enforce.
+# run_id="contract-run")). Equals gafr.rust.observe; for Enforce the Python bytes equal
+# gafr.rust.enforce.
 gafr.python.observe=1c0000004741465200000000100028001c0018000c000b000a000400100000002400000000000000333333333333e33f0000000002000000000000000000d03f000000000c000000636f6e74726163742d72756e00000000
