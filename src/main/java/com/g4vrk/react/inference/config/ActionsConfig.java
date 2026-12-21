@@ -63,15 +63,24 @@ public record ActionsConfig(Link link, TextSet texts) {
             }
             return models.entrySet().stream()
                     .map(entry -> (entry.getValue() ? modelEnabled : modelDisabled)
-                            .replace("{model}", entry.getKey().displayName()))
+                            .replace("{model}", label(entry.getKey())))
                     .collect(Collectors.joining(separator));
+
+        }
+
+        private static @NotNull String label(final @NotNull ModelId model) {
+
+            return model == ModelId.VECTOR_PREVIEW ? model.displayName() + " [Preview]" : model.displayName();
 
         }
 
         /**
          * The status behind {@code %react_model%}: the enabled models, or why there are none.
          */
-        public @NotNull String status(final boolean linked, final @NotNull Set<ModelId> enabled) {
+        public @NotNull String status(
+                final boolean linked,
+                final @NotNull Set<ModelId> enabled
+        ) {
 
             if (!linked) {
                 return notLinked;
@@ -79,7 +88,7 @@ public record ActionsConfig(Link link, TextSet texts) {
             if (enabled.isEmpty()) {
                 return unavailable;
             }
-            return enabled.stream().map(ModelId::displayName).collect(Collectors.joining(separator));
+            return enabled.stream().map(TextSet::label).collect(Collectors.joining(separator));
 
         }
 

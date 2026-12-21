@@ -8,9 +8,9 @@ import org.jetbrains.annotations.Nullable;
  */
 public enum ModelId {
 
-    FLOWER_BASELINE("flower", "baseline", "Flower Baseline", 40, 10),
-    FLOWER_ULTRA("flower", "ultra", "Flower Ultra", 40, 10),
-    VECTOR_PREVIEW("vector", "preview", "Vector Preview", 64, 32);
+    FLOWER_BASELINE("flower", "baseline", "React Neuron 2.0", 40, 10),
+    FLOWER_ULTRA("flower", "ultra", "React Layer 2.0", 40, 10),
+    VECTOR_PREVIEW("vector", "preview", "React Mind 1.0", 64, 32);
 
     private final String family;
     private final String modelName;
@@ -18,7 +18,13 @@ public enum ModelId {
     private final int window;
     private final int step;
 
-    ModelId(final String family, final String modelName, final String displayName, final int window, final int step) {
+    ModelId(
+            final @NotNull String family,
+            final @NotNull String modelName,
+            final @NotNull String displayName,
+            final int window,
+            final int step
+    ) {
 
         this.family = family;
         this.modelName = modelName;
@@ -68,7 +74,7 @@ public enum ModelId {
     }
 
     /**
-     * A newer backend may list models this build does not know about.
+     * A newer server may list models this build does not know about.
      */
     public static @Nullable ModelId fromIdentity(final @Nullable String identity) {
 
