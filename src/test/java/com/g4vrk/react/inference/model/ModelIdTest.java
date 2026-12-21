@@ -15,9 +15,18 @@ final class ModelIdTest {
     @Test
     void keepsProtocolIdentitiesSeparateFromDisplayNames() {
 
-        assertEquals("flower/baseline", ModelId.FLOWER_BASELINE.identity());
-        assertEquals("flower/ultra", ModelId.FLOWER_ULTRA.identity());
-        assertEquals("vector/preview", ModelId.VECTOR_PREVIEW.identity());
+        assertEquals(ModelId.FLOWER_BASELINE, ModelId.NEURON);
+        assertEquals("neuron", ModelId.NEURON.identity());
+        assertEquals(ModelId.NEURON, ModelId.fromIdentity("flower/baseline"));
+        assertEquals(ModelId.NEURON, ModelId.fromIdentity("neuron"));
+        assertEquals(ModelId.FLOWER_ULTRA, ModelId.LAYER);
+        assertEquals("layer", ModelId.LAYER.identity());
+        assertEquals(ModelId.LAYER, ModelId.fromIdentity("flower/ultra"));
+        assertEquals(ModelId.LAYER, ModelId.fromIdentity("layer"));
+        assertEquals(ModelId.VECTOR_PREVIEW, ModelId.MIND);
+        assertEquals("mind", ModelId.MIND.identity());
+        assertEquals(ModelId.MIND, ModelId.fromIdentity("vector/preview"));
+        assertEquals(ModelId.MIND, ModelId.fromIdentity("mind"));
         assertEquals("React Neuron 2.0", ModelId.FLOWER_BASELINE.displayName());
         assertEquals("React Layer 2.0", ModelId.FLOWER_ULTRA.displayName());
         assertEquals("React Mind 1.0", ModelId.VECTOR_PREVIEW.displayName());

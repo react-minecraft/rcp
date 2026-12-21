@@ -291,8 +291,12 @@ public final class RequestDispatcher {
             return null;
         }
         final ModelAnswer answer = model.readResponse(body);
-        final ModelId answered = ModelId.fromIdentity(response.headers().firstValue("X-React-Model-Family").orElse("")
-                + "/" + response.headers().firstValue("X-React-Model-Name").orElse(""));
+        ModelId answered = ModelId.fromIdentity(response.headers().firstValue("X-React-Model-Id").orElse(null));
+        if (answered == null) {
+            final String family = response.headers().firstValue("X-React-Model-Family").orElse("");
+            final String modelName = response.headers().firstValue("X-React-Model-Name").orElse("");
+            answered = ModelId.fromIdentity(family + "/" + modelName);
+        }
         final ModelId id = answered != null ? answered : model.id();
         return new InferenceResult(
                 id.identity(),

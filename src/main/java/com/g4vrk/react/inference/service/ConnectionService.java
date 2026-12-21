@@ -6,6 +6,7 @@ import com.g4vrk.react.inference.config.ActionsConfig;
 import com.g4vrk.react.inference.config.InferenceConfigRegistry;
 import com.g4vrk.react.inference.link.Credential;
 import com.g4vrk.react.inference.link.LinkStore;
+import com.g4vrk.react.inference.model.ModelId;
 import com.g4vrk.react.inference.server.AccountClient;
 import com.g4vrk.react.inference.server.InferenceServer;
 import com.g4vrk.schedula.task.TickSchedule;
@@ -18,6 +19,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.spongepowered.configurate.ConfigurateException;
+import org.spongepowered.configurate.ConfigurationNode;
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader;
 
 /**
@@ -109,9 +111,9 @@ public final class ConnectionService {
         if (closed) {
             return;
         }
-        texts = configs.actions().texts();
         final InferenceServer previous = server;
         server = newServer(configs);
+        texts = configs.actions().texts();
         onReplaced.accept(server);
         onLinkState.accept(server.isLinked());
         previous.shutdown();
@@ -174,7 +176,35 @@ public final class ConnectionService {
 
     }
 
-    private @NotNull InferenceServer newServer(final @NotNull InferenceConfigRegistry configs) throws IOException {
+    static @Nullable ModelId selectedModel(
+            final @NotNull Path directory,
+            final @NotNull Logger logger,
+            final boolean startup
+    ) throws IOException {
+
+        final Path path = directory.resolve("config.yml");
+        if (Files.notExists(path)) {
+            return null;
+        }
+        final ConfigurationNode selection = YamlConfigurationLoader.builder().path(path).build().load().node("model-id");
+        if (selection.virtual()) {
+            return null;
+        }
+        final String identity = selection.getString("");
+        final ModelId model = ModelId.fromIdentity(identity);
+        if (model == null) {
+            throw new IOException("Invalid model-id in config.yml");
+        }
+        if (startup && !identity.equals(model.identity())) {
+            logger.warn("Deprecated model-id '{}' in config.yml, use '{}' instead", identity, model.identity());
+        }
+        return model;
+
+    }
+
+    private @NotNull InferenceServer newServer(
+            final @NotNull InferenceConfigRegistry configs
+    ) throws IOException {
 
         return new InferenceServer(
                 logger,
@@ -185,7 +215,8 @@ public final class ConnectionService {
                 environment.metadata().version(),
                 environment.platform().pluginVersion(),
                 configs.actions().texts().reasons(),
-                originToken
+                originToken,
+                selectedModel(environment.directory(), logger, server == null)
         );
 
     }

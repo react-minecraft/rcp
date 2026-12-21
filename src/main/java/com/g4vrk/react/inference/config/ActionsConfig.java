@@ -70,7 +70,7 @@ public record ActionsConfig(Link link, TextSet texts) {
 
         private static @NotNull String label(final @NotNull ModelId model) {
 
-            return model == ModelId.VECTOR_PREVIEW ? model.displayName() + " [Preview]" : model.displayName();
+            return model == ModelId.MIND ? model.displayName() + " [Preview]" : model.displayName();
 
         }
 

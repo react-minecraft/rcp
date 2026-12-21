@@ -37,8 +37,8 @@ public final class ModelService implements RCPPlayerListener {
     ) {
 
         this.dispatcher = new RequestDispatcher(environment, server);
-        this.flowerBaseline = new FlowerModel(ModelId.FLOWER_BASELINE, dispatcher, configs.flower().step());
-        this.flowerUltra = new FlowerModel(ModelId.FLOWER_ULTRA, dispatcher, configs.flower().step());
+        this.flowerBaseline = new FlowerModel(ModelId.NEURON, dispatcher, configs.flower().step());
+        this.flowerUltra = new FlowerModel(ModelId.LAYER, dispatcher, configs.flower().step());
         this.vector = new VectorModel(environment, dispatcher, configs.vector().combatTicks());
         this.models = new AimModelRegistry(List.of(flowerBaseline, flowerUltra, vector));
 

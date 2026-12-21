@@ -14,7 +14,9 @@ import org.jetbrains.annotations.NotNull;
 public interface InferenceAPI {
 
     /**
-     * Returns an immutable snapshot of the configured model IDs.
+     * Returns the canonical IDs of all bundled models, independent of account access
+     * and the local filter. Resolve legacy IDs with
+     * {@link com.g4vrk.react.inference.model.ModelId#fromIdentity(String)}.
      *
      * @return immutable list of model identities
      */

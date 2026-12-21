@@ -56,6 +56,7 @@ public final class InferenceServer {
     private final String pluginVersion;
     private final Map<ModelId, URI> modelUrls;
     private final AccountClient account;
+    private final @Nullable ModelId selectedModel;
 
     private volatile @Nullable Credential credential;
     private volatile Set<ModelId> enabledModels = Set.of();
@@ -123,6 +124,29 @@ public final class InferenceServer {
             final @Nullable String originToken
     ) {
 
+        this(logger, connectTimeout, callTimeout, credential, fingerprint, rcpVersion, pluginVersion, reasons, originToken, null);
+
+    }
+
+    /**
+     * A local selection can only restrict the models enabled by the account.
+     *
+     * @param selectedModel optional model from config.yml, null to run every enabled model
+     */
+    public InferenceServer(
+            final @NotNull Logger logger,
+            final @NotNull Duration connectTimeout,
+            final @NotNull Duration callTimeout,
+            final @Nullable Credential credential,
+            final @NotNull String fingerprint,
+            final @NotNull String rcpVersion,
+            final @NotNull String pluginVersion,
+            final @NotNull ActionsConfig.ReasonSet reasons,
+            final @Nullable String originToken,
+            final @Nullable ModelId selectedModel
+    ) {
+
+        this.selectedModel = selectedModel;
         this.logger = logger;
         this.callTimeout = callTimeout;
         this.credential = credential;
@@ -249,7 +273,7 @@ public final class InferenceServer {
     }
 
     /**
-     * The models enabled on the site for this server, refreshed in the background once a minute.
+     * Models enabled on the site and allowed locally, refreshed once a minute.
      */
     public @NotNull Set<ModelId> enabledModels() {
 
@@ -323,10 +347,21 @@ public final class InferenceServer {
 
     }
 
+    private @NotNull Set<ModelId> allowedModels(
+            final @NotNull Set<ModelId> models
+    ) {
+
+        if (selectedModel == null) {
+            return models;
+        }
+        return models.contains(selectedModel) ? Set.of(selectedModel) : Set.of();
+
+    }
+
     synchronized void updateEnabledModelsIfCurrent(final long epoch, final @NotNull Set<ModelId> models) {
 
         if (isCurrent(epoch)) {
-            enabledModels = models;
+            enabledModels = allowedModels(models);
         }
 
     }
@@ -334,7 +369,7 @@ public final class InferenceServer {
     synchronized void markModelRefreshSuccess(final long epoch, final @NotNull Set<ModelId> models) {
 
         if (isCurrent(epoch)) {
-            enabledModels = models;
+            enabledModels = allowedModels(models);
             nextModelRefresh.set(System.nanoTime() + MODEL_REFRESH_NANOS);
         }
 
@@ -361,6 +396,7 @@ public final class InferenceServer {
         final HttpRequest.Builder builder = HttpRequest.newBuilder(apiUrl(path))
                 .header(RCP_VERSION_HEADER, rcpVersion)
                 .header(PLUGIN_VERSION_HEADER, pluginVersion)
+                .header("X-React-Model-Ids", "canonical")
                 .header(RequestSigner.FINGERPRINT_HEADER, fingerprint);
         if (method.equals("POST")) {
             builder.header("Content-Type", "application/json; charset=utf-8")
@@ -418,14 +454,15 @@ public final class InferenceServer {
 
     }
 
-    private static @NotNull Map<ModelId, URI> modelUrls() {
+    static @NotNull Map<ModelId, URI> modelUrls() {
 
         final Map<ModelId, URI> urls = new EnumMap<>(ModelId.class);
         for (final ModelId model : ModelId.values()) {
             urls.put(
                     model,
                     apiUrl(MODEL_PATH
-                            + "?model-family=" + URLEncoder.encode(model.family(), StandardCharsets.UTF_8)
+                            + "?model-id=" + URLEncoder.encode(model.identity(), StandardCharsets.UTF_8)
+                            + "&model-family=" + URLEncoder.encode(model.family(), StandardCharsets.UTF_8)
                             + "&model-name=" + URLEncoder.encode(model.modelName(), StandardCharsets.UTF_8))
             );
         }

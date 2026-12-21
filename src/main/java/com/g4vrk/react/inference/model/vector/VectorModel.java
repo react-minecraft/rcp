@@ -21,7 +21,7 @@ import org.jetbrains.annotations.NotNull;
  */
 public final class VectorModel implements AimModel {
 
-    private static final ModelId ID = ModelId.VECTOR_PREVIEW;
+    private static final ModelId ID = ModelId.MIND;
     private static final Map<String, String> HEADERS = Map.of("X-Batch", "1");
 
     private final RequestDispatcher dispatcher;
