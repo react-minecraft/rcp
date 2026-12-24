@@ -11,7 +11,7 @@ table InferenceRequest {
   schema_version:uint;
   player_name:string;
   schema_hash:string;
-  supports_observation:bool = false;
+  supports_observation:bool = false (deprecated);
 }
 root_type InferenceRequest;
 file_identifier "GAIQ";

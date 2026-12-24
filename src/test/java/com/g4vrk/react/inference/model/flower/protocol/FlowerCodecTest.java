@@ -17,7 +17,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,11 +51,10 @@ class FlowerCodecTest {
         final FlatBufferBuilder builder = new FlatBufferBuilder();
         final int runId = builder.createString("flower-run-42");
         FlowerResponse.finishFlowerResponseBuffer(builder, FlowerResponse.createFlowerResponse(
-                builder, 2, .75, .8, 0, false, runId));
+                builder, 2, .75, .8, runId));
         final ModelAnswer answer = FlowerCodec.decodeAnswer(builder.sizedByteArray());
         assertEquals(.75, answer.probability());
         assertEquals(.8, answer.threshold());
-        assertFalse(answer.enforcement());
         assertEquals("flower-run-42", answer.runId());
 
         assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer("{\"p\":1}".getBytes()));
@@ -73,7 +71,6 @@ class FlowerCodecTest {
         FlowerResponse.finishFlowerResponseBuffer(builder, FlowerResponse.createFlowerResponse(builder, .75));
         final ModelAnswer answer = FlowerCodec.decodeAnswer(builder.sizedByteArray());
         assertEquals(.75, answer.probability());
-        assertFalse(answer.enforcement());
         assertTrue(Double.isNaN(answer.threshold()));
         assertNull(answer.runId());
 
@@ -92,7 +89,6 @@ class FlowerCodecTest {
         final ModelAnswer answer = FlowerCodec.decodeAnswer(encoded);
         assertEquals(.73456D, answer.probability());
         assertEquals(.93D, answer.threshold());
-        assertFalse(answer.enforcement());
         assertEquals("shared-flower-run", answer.runId());
 
     }
@@ -125,12 +121,12 @@ class FlowerCodecTest {
     void rejectsShortBodiesAndProbabilitiesOutsideTheUnitInterval() {
 
         assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(new byte[0]));
-        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(Arrays.copyOf(versioned(.5, .6, 0, false, RUN_ID), 11)));
+        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(Arrays.copyOf(versioned(.5, .6, RUN_ID), 11)));
 
-        assertEquals(0.0, FlowerCodec.decodeAnswer(versioned(0.0, .6, 0, false, RUN_ID)).probability());
-        assertEquals(1.0, FlowerCodec.decodeAnswer(versioned(1.0, .6, 0, false, RUN_ID)).probability());
+        assertEquals(0.0, FlowerCodec.decodeAnswer(versioned(0.0, .6, RUN_ID)).probability());
+        assertEquals(1.0, FlowerCodec.decodeAnswer(versioned(1.0, .6, RUN_ID)).probability());
         for (final double probability : new double[] {Double.NaN, Double.POSITIVE_INFINITY, -Double.MIN_VALUE, Math.nextUp(1.0)}) {
-            assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(versioned(probability, .6, 0, false, RUN_ID)));
+            assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(versioned(probability, .6, RUN_ID)));
         }
 
     }
@@ -138,40 +134,37 @@ class FlowerCodecTest {
     @Test
     void rejectsInconsistentVersionedMetadata() {
 
-        final ModelAnswer enforce = FlowerCodec.decodeAnswer(versioned(.5, 1.0, 1, true, RUN_ID));
-        assertTrue(enforce.enforcement());
-        assertEquals(1.0, enforce.threshold());
+        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(response(1, .5, .6, RUN_ID)));
+        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(response(3, .5, .6, RUN_ID)));
+        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(versioned(.5, -0.01, RUN_ID)));
+        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(versioned(.5, Math.nextUp(1.0), RUN_ID)));
+        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(versioned(.5, Double.NaN, RUN_ID)));
 
-        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(response(1, .5, .6, 0, false, RUN_ID)));
-        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(response(3, .5, .6, 0, false, RUN_ID)));
-        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(versioned(.5, .6, 2, false, RUN_ID)));
-        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(versioned(.5, .6, 0xFF, true, RUN_ID)));
-        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(versioned(.5, .6, 1, false, RUN_ID)));
-        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(versioned(.5, .6, 0, true, RUN_ID)));
-        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(versioned(.5, -0.01, 0, false, RUN_ID)));
-        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(versioned(.5, Math.nextUp(1.0), 0, false, RUN_ID)));
-        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(versioned(.5, Double.NaN, 0, false, RUN_ID)));
 
-        final FlatBufferBuilder builder = new FlatBufferBuilder();
-        FlowerResponse.startFlowerResponse(builder);
-        FlowerResponse.addCheatProbability(builder, .5);
-        FlowerResponse.addSchemaVersion(builder, 2);
-        FlowerResponse.addDecisionThreshold(builder, .6);
-        FlowerResponse.addDeploymentMode(builder, 0);
-        FlowerResponse.finishFlowerResponseBuffer(builder, FlowerResponse.endFlowerResponse(builder));
-        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(builder.sizedByteArray()));
+    }
+
+    @Test
+    void ignoresRetiredDeploymentSlots() {
+
+        final ModelAnswer expected = new ModelAnswer(.5, .6, RUN_ID);
+        assertEquals(expected, FlowerCodec.decodeAnswer(versioned(.5, .6, RUN_ID)));
+        for (final int mode : new int[] {0, 1, 2}) {
+            for (final boolean enforcement : new boolean[] {false, true}) {
+                assertEquals(expected, FlowerCodec.decodeAnswer(withRetiredSlots(mode, enforcement)));
+            }
+        }
 
     }
 
     @Test
     void runIdentifiersAreOptionalBoundedAndPrintable() {
 
-        assertNull(FlowerCodec.decodeAnswer(versioned(.5, .6, 0, false, null)).runId());
+        assertNull(FlowerCodec.decodeAnswer(versioned(.5, .6, null)).runId());
         final String longest = "r".repeat(1024);
-        assertEquals(longest, FlowerCodec.decodeAnswer(versioned(.5, .6, 0, false, longest)).runId());
+        assertEquals(longest, FlowerCodec.decodeAnswer(versioned(.5, .6, longest)).runId());
 
         for (final String runId : new String[] {"r".repeat(1025), "з".repeat(513), "", "  ", "run\t42", "run\u009f42"}) {
-            assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(versioned(.5, .6, 0, false, runId)));
+            assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(versioned(.5, .6, runId)));
         }
 
     }
@@ -179,7 +172,7 @@ class FlowerCodecTest {
     @Test
     void truncatedOrCorruptedResponsesFailOnlyAsIllegalArgument() {
 
-        final byte[] valid = versioned(.5, .6, 1, true, RUN_ID);
+        final byte[] valid = versioned(.5, .6, RUN_ID);
         for (int length = 0; length < valid.length; length++) {
             decodeOrReject(Arrays.copyOf(valid, length));
         }
@@ -214,28 +207,43 @@ class FlowerCodecTest {
     private static byte @NotNull [] versioned(
             final double probability,
             final double threshold,
-            final int mode,
-            final boolean enforcement,
             final @Nullable String runId
     ) {
 
-        return response(2, probability, threshold, mode, enforcement, runId);
+        return response(2, probability, threshold, runId);
 
     }
 
     private static byte @NotNull [] response(
-            final long schemaVersion,
+            final int schemaVersion,
             final double probability,
             final double threshold,
-            final int mode,
-            final boolean enforcement,
             final @Nullable String runId
     ) {
 
         final FlatBufferBuilder builder = new FlatBufferBuilder();
         final int runIdOffset = runId == null ? 0 : builder.createString(runId);
         FlowerResponse.finishFlowerResponseBuffer(builder, FlowerResponse.createFlowerResponse(
-                builder, schemaVersion, probability, threshold, mode, enforcement, runIdOffset));
+                builder, schemaVersion, probability, threshold, runIdOffset));
+        return builder.sizedByteArray();
+
+    }
+
+    private static byte @NotNull [] withRetiredSlots(
+            final int mode,
+            final boolean enforcement
+    ) {
+
+        final FlatBufferBuilder builder = new FlatBufferBuilder();
+        final int runIdOffset = builder.createString(RUN_ID);
+        FlowerResponse.startFlowerResponse(builder);
+        FlowerResponse.addCheatProbability(builder, .5);
+        FlowerResponse.addSchemaVersion(builder, 2);
+        FlowerResponse.addDecisionThreshold(builder, .6);
+        builder.addByte(3, (byte) mode, (byte) 0xFF);
+        builder.addBoolean(4, enforcement, !enforcement);
+        FlowerResponse.addRunId(builder, runIdOffset);
+        FlowerResponse.finishFlowerResponseBuffer(builder, FlowerResponse.endFlowerResponse(builder));
         return builder.sizedByteArray();
 
     }

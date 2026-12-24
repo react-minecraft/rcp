@@ -46,7 +46,6 @@ public final class InferenceRequest extends Table {
   public String schemaHash() { int o = __offset(16); return o != 0 ? __string(o + bb_pos) : null; }
   public ByteBuffer schemaHashAsByteBuffer() { return __vector_as_bytebuffer(16, 1); }
   public ByteBuffer schemaHashInByteBuffer(ByteBuffer _bb) { return __vector_in_bytebuffer(_bb, 16, 1); }
-  public boolean supportsObservation() { int o = __offset(18); return o != 0 ? 0!=bb.get(o + bb_pos) : false; }
 
   public static int createInferenceRequest(FlatBufferBuilder builder,
       int tokenOffset,
@@ -55,8 +54,7 @@ public final class InferenceRequest extends Table {
       long modelId,
       long schemaVersion,
       int playerNameOffset,
-      int schemaHashOffset,
-      boolean supportsObservation) {
+      int schemaHashOffset) {
     builder.startTable(8);
     InferenceRequest.addSchemaHash(builder, schemaHashOffset);
     InferenceRequest.addPlayerName(builder, playerNameOffset);
@@ -65,7 +63,6 @@ public final class InferenceRequest extends Table {
     InferenceRequest.addFeatures(builder, featuresOffset);
     InferenceRequest.addFrameCount(builder, frameCount);
     InferenceRequest.addToken(builder, tokenOffset);
-    InferenceRequest.addSupportsObservation(builder, supportsObservation);
     return InferenceRequest.endInferenceRequest(builder);
   }
 
@@ -79,7 +76,6 @@ public final class InferenceRequest extends Table {
   public static void addSchemaVersion(FlatBufferBuilder builder, long schemaVersion) { builder.addInt(4, (int) schemaVersion, (int) 0L); }
   public static void addPlayerName(FlatBufferBuilder builder, int playerNameOffset) { builder.addOffset(5, playerNameOffset, 0); }
   public static void addSchemaHash(FlatBufferBuilder builder, int schemaHashOffset) { builder.addOffset(6, schemaHashOffset, 0); }
-  public static void addSupportsObservation(FlatBufferBuilder builder, boolean supportsObservation) { builder.addBoolean(7, supportsObservation, false); }
   public static int endInferenceRequest(FlatBufferBuilder builder) {
     int o = builder.endTable();
     return o;

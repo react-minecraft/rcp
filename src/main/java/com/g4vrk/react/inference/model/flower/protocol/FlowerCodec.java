@@ -72,15 +72,12 @@ public final class FlowerCodec {
             }
             final long schemaVersion = response.schemaVersion();
             if (schemaVersion == 0L) {
-                return new ModelAnswer(probability, Double.NaN, false);
+                return new ModelAnswer(probability, Double.NaN);
             }
             final double threshold = response.decisionThreshold();
-            final int mode = response.deploymentMode();
-            final boolean enforcement = response.enforcementEnabled();
             final ByteBuffer encodedRunId = response.runIdAsByteBuffer();
-            if (schemaVersion != 2L || mode < 0 || mode > 1 || enforcement != (mode == 1)
+            if (schemaVersion != 2L
                     || !Double.isFinite(threshold) || threshold < 0.0D || threshold > 1.0D
-                    || !response.hasEnforcementEnabled()
                     || (encodedRunId != null && encodedRunId.remaining() > 1024)) {
                 throw new IllegalArgumentException("Invalid Flower response metadata");
             }
@@ -95,7 +92,7 @@ public final class FlowerCodec {
                     }
                 }
             }
-            return new ModelAnswer(probability, threshold, enforcement, runId);
+            return new ModelAnswer(probability, threshold, runId);
         } catch (final IndexOutOfBoundsException | NegativeArraySizeException | ArithmeticException malformed) {
             throw new IllegalArgumentException("Malformed Flower response", malformed);
         }

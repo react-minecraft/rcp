@@ -71,26 +71,6 @@ public final class FlowerResponse extends Table {
 
     }
 
-    public int deploymentMode() {
-
-        final int offset = __offset(10);
-        return offset != 0 ? bb.get(offset + bb_pos) & 0xFF : 0xFF;
-
-    }
-
-    public boolean enforcementEnabled() {
-
-        final int offset = __offset(12);
-        return offset != 0 && bb.get(offset + bb_pos) != 0;
-
-    }
-
-    public boolean hasEnforcementEnabled() {
-
-        return __offset(12) != 0;
-
-    }
-
     public String runId() {
 
         final int offset = __offset(14);
@@ -109,8 +89,6 @@ public final class FlowerResponse extends Table {
             final long schemaVersion,
             final double cheatProbability,
             final double decisionThreshold,
-            final int deploymentMode,
-            final boolean enforcementEnabled,
             final int runIdOffset
     ) {
 
@@ -119,8 +97,6 @@ public final class FlowerResponse extends Table {
         addCheatProbability(builder, cheatProbability);
         addRunId(builder, runIdOffset);
         addSchemaVersion(builder, schemaVersion);
-        addEnforcementEnabled(builder, enforcementEnabled);
-        addDeploymentMode(builder, deploymentMode);
         return endFlowerResponse(builder);
 
     }
@@ -154,18 +130,6 @@ public final class FlowerResponse extends Table {
     public static void addDecisionThreshold(final FlatBufferBuilder builder, final double decisionThreshold) {
 
         builder.addDouble(2, decisionThreshold, -1.0D);
-
-    }
-
-    public static void addDeploymentMode(final FlatBufferBuilder builder, final int deploymentMode) {
-
-        builder.addByte(3, (byte) deploymentMode, (byte) 0xFF);
-
-    }
-
-    public static void addEnforcementEnabled(final FlatBufferBuilder builder, final boolean enforcementEnabled) {
-
-        builder.addBoolean(4, enforcementEnabled, !enforcementEnabled);
 
     }
 

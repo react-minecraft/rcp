@@ -117,13 +117,13 @@ final class RcpArchitectureAndContractLockTest {
     }
 
     @Test
-    void flowerAndVectorCodecsRejectControlRunIdsAndInvalidModes() {
+    void flowerAndVectorCodecsRejectControlAndBlankRunIds() {
 
         final FlatBufferBuilder badFlower = new FlatBufferBuilder();
         final int badFlowerRunId = badFlower.createString("run\nid");
         FlowerResponse.finishFlowerResponseBuffer(
                 badFlower,
-                FlowerResponse.createFlowerResponse(badFlower, 2, 0.5D, 0.8D, 0, false, badFlowerRunId)
+                FlowerResponse.createFlowerResponse(badFlower, 2, 0.5D, 0.8D, badFlowerRunId)
         );
         assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(badFlower.sizedByteArray()));
 
@@ -131,7 +131,7 @@ final class RcpArchitectureAndContractLockTest {
         final int badVectorRunId = badVector.createString("run\u0007id");
         InferenceResponse.finishInferenceResponseBuffer(
                 badVector,
-                InferenceResponse.createInferenceResponse(badVector, FrameCodec.SCHEMA_VERSION, 0.5D, 0.8D, 0, false, badVectorRunId)
+                InferenceResponse.createInferenceResponse(badVector, FrameCodec.SCHEMA_VERSION, 0.5D, 0.8D, badVectorRunId)
         );
         final byte[] inner = badVector.sizedByteArray();
         final byte[] packet = ByteBuffer.allocate(14 + inner.length)
@@ -147,7 +147,7 @@ final class RcpArchitectureAndContractLockTest {
         final int blankRunId = blankVector.createString("   ");
         InferenceResponse.finishInferenceResponseBuffer(
                 blankVector,
-                InferenceResponse.createInferenceResponse(blankVector, FrameCodec.SCHEMA_VERSION, 0.5D, 0.8D, 0, false, blankRunId)
+                InferenceResponse.createInferenceResponse(blankVector, FrameCodec.SCHEMA_VERSION, 0.5D, 0.8D, blankRunId)
         );
         final byte[] blankInner = blankVector.sizedByteArray();
         final byte[] blankPacket = ByteBuffer.allocate(14 + blankInner.length)

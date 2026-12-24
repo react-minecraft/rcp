@@ -31,8 +31,6 @@ public final class InferenceResponse extends Table {
   public long schemaVersion() { int o = __offset(4); return o != 0 ? (long)bb.getInt(o + bb_pos) & 0xFFFFFFFFL : 0L; }
   public double cheatProbability() { int o = __offset(6); return o != 0 ? bb.getDouble(o + bb_pos) : 0.0; }
   public double decisionThreshold() { int o = __offset(8); return o != 0 ? bb.getDouble(o + bb_pos) : 0.0; }
-  public int deploymentMode() { int o = __offset(10); return o != 0 ? bb.get(o + bb_pos) & 0xFF : 0; }
-  public boolean enforcementEnabled() { int o = __offset(12); return o != 0 ? 0!=bb.get(o + bb_pos) : false; }
   public String runId() { int o = __offset(14); return o != 0 ? __string(o + bb_pos) : null; }
   public ByteBuffer runIdAsByteBuffer() { return __vector_as_bytebuffer(14, 1); }
   public ByteBuffer runIdInByteBuffer(ByteBuffer _bb) { return __vector_in_bytebuffer(_bb, 14, 1); }
@@ -41,16 +39,12 @@ public final class InferenceResponse extends Table {
       long schemaVersion,
       double cheatProbability,
       double decisionThreshold,
-      int deploymentMode,
-      boolean enforcementEnabled,
       int runIdOffset) {
     builder.startTable(6);
     InferenceResponse.addDecisionThreshold(builder, decisionThreshold);
     InferenceResponse.addCheatProbability(builder, cheatProbability);
     InferenceResponse.addRunId(builder, runIdOffset);
     InferenceResponse.addSchemaVersion(builder, schemaVersion);
-    InferenceResponse.addEnforcementEnabled(builder, enforcementEnabled);
-    InferenceResponse.addDeploymentMode(builder, deploymentMode);
     return InferenceResponse.endInferenceResponse(builder);
   }
 
@@ -58,8 +52,6 @@ public final class InferenceResponse extends Table {
   public static void addSchemaVersion(FlatBufferBuilder builder, long schemaVersion) { builder.addInt(0, (int) schemaVersion, (int) 0L); }
   public static void addCheatProbability(FlatBufferBuilder builder, double cheatProbability) { builder.addDouble(1, cheatProbability, 0.0); }
   public static void addDecisionThreshold(FlatBufferBuilder builder, double decisionThreshold) { builder.addDouble(2, decisionThreshold, 0.0); }
-  public static void addDeploymentMode(FlatBufferBuilder builder, int deploymentMode) { builder.addByte(3, (byte) deploymentMode, (byte) 0); }
-  public static void addEnforcementEnabled(FlatBufferBuilder builder, boolean enforcementEnabled) { builder.addBoolean(4, enforcementEnabled, false); }
   public static void addRunId(FlatBufferBuilder builder, int runIdOffset) { builder.addOffset(5, runIdOffset, 0); }
   public static int endInferenceResponse(FlatBufferBuilder builder) {
     int o = builder.endTable();

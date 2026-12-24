@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * Verifies that RCP can read binary responses produced by the backend.
@@ -32,7 +31,6 @@ class FrameCodecInteropTest {
         final FrameCodec.Prediction prediction = FrameCodec.decodePrediction(encoded);
         assertEquals(.73456D, prediction.probability());
         assertEquals(.93D, prediction.threshold());
-        assertFalse(prediction.enforcementEnabled());
         assertEquals("shared-vector-run", prediction.runId());
 
     }

@@ -125,7 +125,6 @@ public final class VectorModel implements AimModel {
         return new ModelAnswer(
                 prediction.probability(),
                 prediction.threshold(),
-                prediction.enforcementEnabled(),
                 prediction.runId()
         );
 

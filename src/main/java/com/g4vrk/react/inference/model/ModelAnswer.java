@@ -7,14 +7,13 @@ import org.jetbrains.annotations.Nullable;
  *
  * @param probability the cheat probability in [0, 1]
  * @param threshold   the model's own decision threshold, or NaN to use the plugin's
- * @param enforcement false when the answer is only observed
  * @param runId       backend model run identifier, when supplied
  */
-public record ModelAnswer(double probability, double threshold, boolean enforcement, @Nullable String runId) {
+public record ModelAnswer(double probability, double threshold, @Nullable String runId) {
 
-    public ModelAnswer(final double probability, final double threshold, final boolean enforcement) {
+    public ModelAnswer(final double probability, final double threshold) {
 
-        this(probability, threshold, enforcement, null);
+        this(probability, threshold, null);
 
     }
 

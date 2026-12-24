@@ -21,8 +21,6 @@ import org.jetbrains.annotations.NotNull;
  */
 public final class FlowerModel implements AimModel {
 
-    private static final Map<String, String> HEADERS = Map.of("X-React-Observe", "1");
-
     private final ModelId id;
     private final RequestDispatcher dispatcher;
     private volatile int step;
@@ -89,8 +87,7 @@ public final class FlowerModel implements AimModel {
         );
         final String name = player.name();
         dispatcher.send(player, this, claim, token -> new InferencePayload(
-                FlowerCodec.encodeRequest(snapshot, name, token),
-                HEADERS
+                FlowerCodec.encodeRequest(snapshot, name, token)
         ));
 
     }

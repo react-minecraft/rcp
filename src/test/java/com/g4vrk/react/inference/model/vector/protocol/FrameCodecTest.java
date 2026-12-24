@@ -38,7 +38,6 @@ class FrameCodecTest {
         assertEquals(2L, request.modelId());
         assertEquals(FrameCodec.SCHEMA_VERSION, request.schemaVersion());
         assertEquals(FrameCodec.SCHEMA_HASH, request.schemaHash());
-        assertTrue(request.supportsObservation());
         assertEquals(0.5F, request.features(0));
         assertEquals(-0.25F, request.features(AimFrame.INFERENCE_FEATURE_COUNT));
 
@@ -64,7 +63,7 @@ class FrameCodecTest {
     @Test
     void rejectsShortForeignAndMultiItemPrefixes() {
 
-        final byte[] valid = gaib(.25, gair(2, .25, .6, 0, false, RUN_ID));
+        final byte[] valid = gaib(.25, gair(2, .25, .6, RUN_ID));
         assertEquals(.25, FrameCodec.decodeResponse(valid));
 
         assertThrows(IllegalArgumentException.class, () -> FrameCodec.decodeResponse(new byte[0]));
@@ -102,16 +101,25 @@ class FrameCodecTest {
     }
 
     @Test
-    void decodesObserveAndEnforceVerdicts() {
+    void decodesVerdictsWithAndWithoutRunIdentifier() {
 
-        final FrameCodec.Prediction observe = FrameCodec.decodePrediction(gaib(.25, gair(2, .25, .6, 0, false, RUN_ID)));
-        assertEquals(new FrameCodec.Prediction(.25, .6, false, RUN_ID), observe);
+        final FrameCodec.Prediction identified = FrameCodec.decodePrediction(gaib(.25, gair(2, .25, .6, RUN_ID)));
+        assertEquals(new FrameCodec.Prediction(.25, .6, RUN_ID), identified);
 
-        final FrameCodec.Prediction enforce = FrameCodec.decodePrediction(gaib(1.0, gair(2, 1.0, 1.0, 1, true, RUN_ID)));
-        assertEquals(new FrameCodec.Prediction(1.0, 1.0, true, RUN_ID), enforce);
+        final FrameCodec.Prediction runless = FrameCodec.decodePrediction(gaib(0.0, gair(2, 0.0, 0.0, null)));
+        assertEquals(new FrameCodec.Prediction(0.0, 0.0, ""), runless);
 
-        final FrameCodec.Prediction runless = FrameCodec.decodePrediction(gaib(0.0, gair(2, 0.0, 0.0, 0, false, null)));
-        assertEquals(new FrameCodec.Prediction(0.0, 0.0, false, ""), runless);
+    }
+
+    @Test
+    void ignoresRetiredDeploymentSlots() {
+
+        final FrameCodec.Prediction expected = new FrameCodec.Prediction(.25, .6, RUN_ID);
+        for (final int mode : new int[] {0, 1, 2}) {
+            for (final boolean enforcement : new boolean[] {false, true}) {
+                assertEquals(expected, FrameCodec.decodePrediction(gaib(.25, withRetiredSlots(mode, enforcement))));
+            }
+        }
 
     }
 
@@ -120,20 +128,16 @@ class FrameCodecTest {
 
         assertThrows(IllegalArgumentException.class, () -> FrameCodec.decodePrediction(prefix(.25)));
 
-        final byte[] foreignPayload = gair(2, .25, .6, 0, false, RUN_ID);
+        final byte[] foreignPayload = gair(2, .25, .6, RUN_ID);
         foreignPayload[7] = 'Q';
         assertThrows(IllegalArgumentException.class, () -> FrameCodec.decodePrediction(gaib(.25, foreignPayload)));
 
-        assertRejected(.25, gair(1, .25, .6, 0, false, RUN_ID));
-        assertRejected(.25, gair(3, .25, .6, 0, false, RUN_ID));
-        assertRejected(.25, gair(2, .25, .6, 2, false, RUN_ID));
-        assertRejected(.25, gair(2, .25, .6, 0xFF, true, RUN_ID));
-        assertRejected(.25, gair(2, .25, .6, 1, false, RUN_ID));
-        assertRejected(.25, gair(2, .25, .6, 0, true, RUN_ID));
-        assertRejected(.25, gair(2, .25, -0.01, 0, false, RUN_ID));
-        assertRejected(.25, gair(2, .25, Math.nextUp(1.0), 0, false, RUN_ID));
-        assertRejected(.25, gair(2, .25, Double.NaN, 0, false, RUN_ID));
-        assertRejected(.25, gair(2, .5, .6, 0, false, RUN_ID));
+        assertRejected(.25, gair(1, .25, .6, RUN_ID));
+        assertRejected(.25, gair(3, .25, .6, RUN_ID));
+        assertRejected(.25, gair(2, .25, -0.01, RUN_ID));
+        assertRejected(.25, gair(2, .25, Math.nextUp(1.0), RUN_ID));
+        assertRejected(.25, gair(2, .25, Double.NaN, RUN_ID));
+        assertRejected(.25, gair(2, .5, .6, RUN_ID));
 
     }
 
@@ -141,24 +145,24 @@ class FrameCodecTest {
     void runIdentifiersAreBoundedAndPrintable() {
 
         final String longest = "r".repeat(1024);
-        assertEquals(longest, FrameCodec.decodePrediction(gaib(.25, gair(2, .25, .6, 0, false, longest))).runId());
+        assertEquals(longest, FrameCodec.decodePrediction(gaib(.25, gair(2, .25, .6, longest))).runId());
 
         final String cyrillic = "з".repeat(512);
-        assertEquals(cyrillic, FrameCodec.decodePrediction(gaib(.25, gair(2, .25, .6, 0, false, cyrillic))).runId());
+        assertEquals(cyrillic, FrameCodec.decodePrediction(gaib(.25, gair(2, .25, .6, cyrillic))).runId());
 
-        assertRejected(.25, gair(2, .25, .6, 0, false, "r".repeat(1025)));
-        assertRejected(.25, gair(2, .25, .6, 0, false, "з".repeat(513)));
-        assertRejected(.25, gair(2, .25, .6, 0, false, ""));
-        assertRejected(.25, gair(2, .25, .6, 0, false, "   "));
-        assertRejected(.25, gair(2, .25, .6, 0, false, "run\n7"));
-        assertRejected(.25, gair(2, .25, .6, 0, false, "run\u00857"));
+        assertRejected(.25, gair(2, .25, .6, "r".repeat(1025)));
+        assertRejected(.25, gair(2, .25, .6, "з".repeat(513)));
+        assertRejected(.25, gair(2, .25, .6, ""));
+        assertRejected(.25, gair(2, .25, .6, "   "));
+        assertRejected(.25, gair(2, .25, .6, "run\n7"));
+        assertRejected(.25, gair(2, .25, .6, "run\u00857"));
 
     }
 
     @Test
     void truncatedOrCorruptedResponsesFailOnlyAsIllegalArgument() {
 
-        final byte[] valid = gaib(.25, gair(2, .25, .6, 1, true, RUN_ID));
+        final byte[] valid = gaib(.25, gair(2, .25, .6, RUN_ID));
         for (int length = 0; length < valid.length; length++) {
             decodeOrReject(Arrays.copyOf(valid, length));
         }
@@ -229,15 +233,32 @@ class FrameCodecTest {
             final long schemaVersion,
             final double probability,
             final double threshold,
-            final int mode,
-            final boolean enforcement,
             final @Nullable String runId
     ) {
 
         final FlatBufferBuilder builder = new FlatBufferBuilder();
         final int runIdOffset = runId == null ? 0 : builder.createString(runId);
         InferenceResponse.finishInferenceResponseBuffer(builder, InferenceResponse.createInferenceResponse(
-                builder, schemaVersion, probability, threshold, mode, enforcement, runIdOffset));
+                builder, schemaVersion, probability, threshold, runIdOffset));
+        return builder.sizedByteArray();
+
+    }
+
+    private static byte @NotNull [] withRetiredSlots(
+            final int mode,
+            final boolean enforcement
+    ) {
+
+        final FlatBufferBuilder builder = new FlatBufferBuilder();
+        final int runIdOffset = builder.createString(RUN_ID);
+        InferenceResponse.startInferenceResponse(builder);
+        InferenceResponse.addSchemaVersion(builder, 2);
+        InferenceResponse.addCheatProbability(builder, .25);
+        InferenceResponse.addDecisionThreshold(builder, .6);
+        builder.addByte(3, (byte) mode, (byte) 0);
+        builder.addBoolean(4, enforcement, false);
+        InferenceResponse.addRunId(builder, runIdOffset);
+        InferenceResponse.finishInferenceResponseBuffer(builder, InferenceResponse.endInferenceResponse(builder));
         return builder.sizedByteArray();
 
     }

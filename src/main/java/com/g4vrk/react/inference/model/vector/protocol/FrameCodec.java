@@ -121,7 +121,6 @@ public final class FrameCodec {
         InferenceRequest.addSchemaVersion(builder, SCHEMA_VERSION);
         InferenceRequest.addPlayerName(builder, nameOffset);
         InferenceRequest.addSchemaHash(builder, schemaOffset);
-        InferenceRequest.addSupportsObservation(builder, true);
         InferenceRequest.finishInferenceRequestBuffer(builder, InferenceRequest.endInferenceRequest(builder));
         return builder;
 
@@ -141,13 +140,11 @@ public final class FrameCodec {
         }
         final double probability = response.cheatProbability();
         final double threshold = response.decisionThreshold();
-        final int mode = response.deploymentMode();
-        final boolean enforcementEnabled = response.enforcementEnabled();
-        if (mode < 0 || mode > 1 || enforcementEnabled != (mode == 1) || !Double.isFinite(threshold) || threshold < 0 || threshold > 1
+        if (!Double.isFinite(threshold) || threshold < 0 || threshold > 1
                 || Double.compare(probability, prefixProbability) != 0) {
             throw new IllegalArgumentException("Inconsistent VECTOR response metadata");
         }
-        return new Prediction(probability, threshold, enforcementEnabled, readRunId(response));
+        return new Prediction(probability, threshold, readRunId(response));
 
     }
 
@@ -199,15 +196,13 @@ public final class FrameCodec {
     /**
      * Decoded inference verdict for one Vector batch.
      *
-     * @param probability        cheat probability in [0, 1]
-     * @param threshold          backend decision threshold
-     * @param enforcementEnabled whether enforcement is enabled
-     * @param runId              backend model run identifier
+     * @param probability cheat probability in [0, 1]
+     * @param threshold   backend decision threshold
+     * @param runId       backend model run identifier
      */
     public record Prediction(
             double probability,
             double threshold,
-            boolean enforcementEnabled,
             @NotNull String runId
     ) {
 

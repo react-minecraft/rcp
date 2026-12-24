@@ -122,33 +122,33 @@ class WireContractVectorsTest {
         final FrameCodec.Prediction enforce = FrameCodec.decodePrediction(bytes("gaib.rust.enforce"));
         final FrameCodec.Prediction observe = FrameCodec.decodePrediction(bytes("gaib.rust.observe"));
 
-        assertEquals(new FrameCodec.Prediction(0.75D, 0.6D, true, "contract-run"), enforce);
-        assertEquals(new FrameCodec.Prediction(0.25D, 0.6D, false, "contract-run"), observe);
+        assertEquals(new FrameCodec.Prediction(0.75D, 0.6D, "contract-run"), enforce);
+        assertEquals(new FrameCodec.Prediction(0.25D, 0.6D, "contract-run"), observe);
         assertEquals(0.75D, FrameCodec.decodeResponse(bytes("gaib.rust.enforce")));
 
     }
 
     @Test
-    void decodesFlowerResponsesThatCarryEnforcement() {
+    void decodesFlowerResponsesThatCarryRetiredSlots() {
 
-        assertEquals(new ModelAnswer(0.75D, 0.6D, true, "contract-run"), FlowerCodec.decodeAnswer(bytes("gafr.rust.enforce")));
-        assertEquals(new ModelAnswer(0.25D, 0.6D, false, "contract-run"), FlowerCodec.decodeAnswer(bytes("gafr.python.observe")));
+        assertEquals(new ModelAnswer(0.75D, 0.6D, "contract-run"), FlowerCodec.decodeAnswer(bytes("gafr.rust.enforce")));
+        assertEquals(new ModelAnswer(0.25D, 0.6D, "contract-run"), FlowerCodec.decodeAnswer(bytes("gafr.python.observe")));
 
     }
 
     /**
      * Decodes the Rust Flower responses that used to differ from the Python reference.
      *
-     * <p>The gateway now always writes {@code enforcement_enabled} and leaves an empty run
-     * identifier out, so observation-mode answers and answers without a run id decode.</p>
+     * <p>The gateway still writes the retired {@code enforcement_enabled} slot for old jars and
+     * leaves an empty run identifier out.</p>
      */
     @Test
-    void decodesRustObserveAndRunlessResponses() {
+    void decodesRustLegacyAndRunlessResponses() {
 
         assertEquals(vector("gafr.python.observe"), vector("gafr.rust.observe"));
-        assertEquals(new ModelAnswer(0.25D, 0.6D, false, "contract-run"), FlowerCodec.decodeAnswer(bytes("gafr.rust.observe")));
-        assertEquals(new ModelAnswer(0.75D, 0.6D, true, null), FlowerCodec.decodeAnswer(bytes("gafr.rust.empty-run-id")));
-        assertEquals(new FrameCodec.Prediction(0.25D, 0.6D, false, ""), FrameCodec.decodePrediction(bytes("gaib.rust.empty-run-id")));
+        assertEquals(new ModelAnswer(0.25D, 0.6D, "contract-run"), FlowerCodec.decodeAnswer(bytes("gafr.rust.observe")));
+        assertEquals(new ModelAnswer(0.75D, 0.6D, null), FlowerCodec.decodeAnswer(bytes("gafr.rust.empty-run-id")));
+        assertEquals(new FrameCodec.Prediction(0.25D, 0.6D, ""), FrameCodec.decodePrediction(bytes("gaib.rust.empty-run-id")));
 
     }
 

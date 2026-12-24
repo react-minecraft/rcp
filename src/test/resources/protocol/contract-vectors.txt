@@ -27,9 +27,9 @@ schema.flower.response_version=2
 gaib.response.header_bytes=14
 
 fbs.flower_request=table FlowerRequest { token:string; player_name:string; frames:[float]; } root_type FlowerRequest; file_identifier "GAFQ";
-fbs.flower_response=enum DeploymentMode:ubyte { Observe = 0, Enforce = 1, Unknown = 255 } table FlowerResponse { cheat_probability:double; schema_version:uint; decision_threshold:double = -1.0; deployment_mode:DeploymentMode = Unknown; enforcement_enabled:bool = false; run_id:string; } root_type FlowerResponse; file_identifier "GAFR";
-fbs.vector_request=table InferenceRequest { token:string; frame_count:uint; features:[float]; model_id:uint; schema_version:uint; player_name:string; schema_hash:string; supports_observation:bool = false; } root_type InferenceRequest; file_identifier "GAIQ";
-fbs.vector_response=enum DeploymentMode:ubyte { Observe = 0, Enforce = 1 } table InferenceResponse { schema_version:uint; cheat_probability:double; decision_threshold:double; deployment_mode:DeploymentMode = Observe; enforcement_enabled:bool = false; run_id:string; } root_type InferenceResponse; file_identifier "GAIR";
+fbs.flower_response=enum DeploymentMode:ubyte { Observe = 0, Enforce = 1, Unknown = 255 } table FlowerResponse { cheat_probability:double; schema_version:uint; decision_threshold:double = -1.0; deployment_mode:DeploymentMode = Unknown (deprecated); enforcement_enabled:bool = false (deprecated); run_id:string; } root_type FlowerResponse; file_identifier "GAFR";
+fbs.vector_request=table InferenceRequest { token:string; frame_count:uint; features:[float]; model_id:uint; schema_version:uint; player_name:string; schema_hash:string; supports_observation:bool = false (deprecated); } root_type InferenceRequest; file_identifier "GAIQ";
+fbs.vector_response=enum DeploymentMode:ubyte { Observe = 0, Enforce = 1 } table InferenceResponse { schema_version:uint; cheat_probability:double; decision_threshold:double; deployment_mode:DeploymentMode = Observe (deprecated); enforcement_enabled:bool = false (deprecated); run_id:string; } root_type InferenceResponse; file_identifier "GAIR";
 
 # Java client requests, token "tok", player "Steve".
 # gafq.java: FlowerCodec.encodeRequest({1, 2, -0.5, 4, 0.125, 0, -3, 8}). The codec takes
@@ -39,7 +39,7 @@ gafq.java=140000004741465100000a001000040008000c000a0000000c00000010000000180000
 #   frame 0: base {1.5, -0.25, 0.5, -0.125, 0.25, 2, 0, 0}, ROTATION_PRESENT=1, PITCH=12.5
 #   frame 1: base {-2.25, 0, 0, 0, 0, 0, 0, 0}, PITCH=10, HELD_ITEM_CLASS=3, PLAYER_PING=50
 # PLAYER_PING is dataset-only and never reaches the wire (23 inference channels per frame).
-gaiq.java.batch6=0100580100001c0000004741495114002400200018001c00140010000c000800070014000000000000012400000068000000020000000200000002000000640000000400000003000000746f6b004000000062366539653132366432346166396266656361343932366230633338356263643638663830376236626161663032373933346563383863663134343836633036000000000500000053746576650000002e0000000000c03f000080be0000003f000000be0000803e0000004000000000000000000000803f0000484100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010c000000000000000000000000000000000000000000000000000000000000000000000204100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004040
+gaiq.java.batch6=0100540100001c000000474149510000120020001c001400180010000c0008000400120000002400000068000000020000000200000002000000640000000400000003000000746f6b004000000062366539653132366432346166396266656361343932366230633338356263643638663830376236626161663032373933346563383863663134343836633036000000000500000053746576650000002e0000000000c03f000080be0000003f000000be0000803e0000004000000000000000000000803f0000484100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010c000000000000000000000000000000000000000000000000000000000000000000000204100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004040
 
 # Rust gateway responses (react_raw_wire::build_flower_response / build_vector_response).
 #   *.enforce:      probability 0.75, threshold 0.6, Enforce, enforcement true,  run "contract-run"

@@ -9,8 +9,8 @@ table InferenceResponse {
   schema_version:uint;
   cheat_probability:double;
   decision_threshold:double;
-  deployment_mode:DeploymentMode = Observe;
-  enforcement_enabled:bool = false;
+  deployment_mode:DeploymentMode = Observe (deprecated);
+  enforcement_enabled:bool = false (deprecated);
   run_id:string;
 }
 root_type InferenceResponse;
