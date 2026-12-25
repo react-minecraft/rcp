@@ -42,6 +42,7 @@ public final class InferenceServer {
     public static final String BASE_URL = baseUrl();
 
     private static final String MODEL_PATH = "/api/v2/inference/";
+    private static final String EVENTS_PATH = "/api/v3/events";
     private static final String RCP_VERSION_HEADER = "X-React-RCP-Version";
     private static final String PLUGIN_VERSION_HEADER = "X-Plugin-Version";
     private static final long MODEL_REFRESH_NANOS = TimeUnit.SECONDS.toNanos(60L);
@@ -323,6 +324,29 @@ public final class InferenceServer {
 
     }
 
+    /**
+     * Sends one gzipped batch of fight events, signed like the account requests.
+     *
+     * @param body the gzipped FlatBuffers batch
+     * @return the answer of the site
+     */
+    public @NotNull CompletableFuture<HttpResponse<byte[]>> sendEvents(final byte @NotNull [] body) {
+
+        if (closed.get()) {
+            return CompletableFuture.failedFuture(new IllegalStateException("The inference client is closed"));
+        }
+        final HttpRequest.Builder builder = HttpRequest.newBuilder(apiUrl(EVENTS_PATH))
+                .header("Content-Type", InferencePayload.FLATBUFFERS)
+                .header("Content-Encoding", "gzip")
+                .header("Accept", InferencePayload.FLATBUFFERS)
+                .header(RCP_VERSION_HEADER, rcpVersion)
+                .header(PLUGIN_VERSION_HEADER, pluginVersion)
+                .POST(BodyPublishers.ofByteArray(body));
+        authorize(builder, "POST", EVENTS_PATH, body);
+        return send(builder);
+
+    }
+
     public synchronized void shutdown() {
 
         closed.set(true);
@@ -396,14 +420,26 @@ public final class InferenceServer {
         final HttpRequest.Builder builder = HttpRequest.newBuilder(apiUrl(path))
                 .header(RCP_VERSION_HEADER, rcpVersion)
                 .header(PLUGIN_VERSION_HEADER, pluginVersion)
-                .header("X-React-Model-Ids", "canonical")
-                .header(RequestSigner.FINGERPRINT_HEADER, fingerprint);
+                .header("X-React-Model-Ids", "canonical");
         if (method.equals("POST")) {
             builder.header("Content-Type", "application/json; charset=utf-8")
                     .POST(BodyPublishers.ofByteArray(body));
         } else {
             builder.GET();
         }
+        authorize(builder, method, path, body);
+        return send(builder);
+
+    }
+
+    private void authorize(
+            final @NotNull HttpRequest.Builder builder,
+            final @NotNull String method,
+            final @NotNull String path,
+            final byte @NotNull [] body
+    ) {
+
+        builder.header(RequestSigner.FINGERPRINT_HEADER, fingerprint);
         final Credential current = credential;
         if (current != null) {
             builder.header("Authorization", "Bearer " + current.accessToken());
@@ -415,6 +451,11 @@ public final class InferenceServer {
                         .header(RequestSigner.SIGNATURE_HEADER, RequestSigner.sign(keys.getPrivate(), message));
             }
         }
+
+    }
+
+    private @NotNull CompletableFuture<HttpResponse<byte[]>> send(final @NotNull HttpRequest.Builder builder) {
+
         final CompletableFuture<HttpResponse<byte[]>> call = client.sendAsync(withTimeout(builder).build(), BODY_HANDLER);
         inFlight.add(call);
         if (closed.get()) {

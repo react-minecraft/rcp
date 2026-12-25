@@ -1,0 +1,20 @@
+#
+# React RCP - sending the events of fights to www.react-ac.space for analysis
+# The site does not accept these records yet: keep it off for now.
+#
+
+# Set to true to send what happens in fights to the site. While false nothing is collected or sent.
+# Sent: the packets of a fight with their timing (movement and rotation of the player, attacks, swings, item and block
+# use, the held item, inventory clicks without items, positions of nearby targets, block changes), the player's UUID and the protocol
+# versions. No player names, chat, IP addresses or inventory contents.
+# Tell your players about it before you turn it on.
+enabled: false
+
+# Also track mobs as targets, not only players and end crystals
+mobs: false
+
+# Capture the blocks around a player in crystal and respawn anchor fights
+blocks: true
+
+# Не меняйте / Do not change
+config-version: 1

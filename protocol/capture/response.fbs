@@ -1,0 +1,26 @@
+// The answer to an accepted batch (HTTP 200). No scores or thresholds. See README.md.
+namespace com.g4vrk.react.inference.capture.protocol.schema;
+
+enum Mode : ubyte {
+  // the flag, if any, is not shown to the server
+  Silent = 0,
+  Notify = 1,
+  Strict = 2
+}
+
+table Flag {
+  case_id:string;
+  level:ubyte;
+  rules:[string];
+  attacks:uint;
+  fights:uint;
+  release:string;
+}
+
+table CaptureResponse {
+  schema:ushort;
+  mode:Mode;
+  flag:Flag;
+}
+
+root_type CaptureResponse;

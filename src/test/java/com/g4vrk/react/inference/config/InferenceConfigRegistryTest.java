@@ -1,10 +1,15 @@
 package com.g4vrk.react.inference.config;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.helpers.NOPLogger;
+import org.spongepowered.configurate.ConfigurateException;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -12,6 +17,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * and {@link ActionsConfig.ReasonSet}.
  */
 final class InferenceConfigRegistryTest {
+
+    @Test
+    void fightCaptureIsOffInTheBundledFiles(final @TempDir Path directory) throws ConfigurateException {
+
+        assertEquals(CaptureConfig.DISABLED, InferenceConfigRegistry.load(directory, NOPLogger.NOP_LOGGER).capture());
+
+    }
 
     @Test
     void validatesActionsTextSetAndReasonSetNonNull() {

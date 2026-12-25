@@ -4,6 +4,7 @@ import com.g4vrk.functionalActions.parser.ActionParser;
 import com.g4vrk.react.api.rcp.environment.RCPEnvironment;
 import com.g4vrk.react.api.rcp.provider.RCPProvider;
 import com.g4vrk.react.inference.api.InferenceAPI;
+import com.g4vrk.react.inference.capture.CaptureService;
 import com.g4vrk.react.inference.command.LinkCommand;
 import com.g4vrk.react.inference.config.InferenceConfigRegistry;
 import com.g4vrk.react.inference.heartbeat.HeartbeatService;
@@ -31,6 +32,7 @@ public final class ReactInferenceRCP extends RCPProvider {
     private ActivationReminder reminder;
     private HeartbeatService heartbeat;
     private LinkCommand linkCommand;
+    private CaptureService capture;
 
     public ReactInferenceRCP(final @NotNull RCPEnvironment environment) {
 
@@ -78,6 +80,9 @@ public final class ReactInferenceRCP extends RCPProvider {
         heartbeat = new HeartbeatService(environment, connection::server);
         heartbeat.reload(configs.connection().heartbeat(), configs.connection().remoteUpdate());
 
+        capture = new CaptureService(environment, connection::server);
+        capture.reload(configs.capture());
+
         instance = this;
         connection.refreshStatus();
         reminder.start(connection.server().isLinked());
@@ -93,6 +98,7 @@ public final class ReactInferenceRCP extends RCPProvider {
         models.reload(configs);
         linkCommand.reload(actionParser, configs.actions());
         connection.reload(configs);
+        capture.reload(configs.capture());
         heartbeat.reload(configs.connection().heartbeat(), configs.connection().remoteUpdate());
         if (reminder != null) {
             reminder.updateLinked(connection.server().isLinked());
@@ -104,6 +110,9 @@ public final class ReactInferenceRCP extends RCPProvider {
     public void onDisable() {
 
         instance = null;
+        if (capture != null) {
+            capture.shutdown();
+        }
         if (heartbeat != null) {
             heartbeat.shutdown();
         }

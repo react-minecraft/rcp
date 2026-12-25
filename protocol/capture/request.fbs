@@ -1,0 +1,38 @@
+// One batch of fight events, POST /api/v3/events, gzip over the wire. See README.md.
+namespace com.g4vrk.react.inference.capture.protocol.schema;
+
+// 128 random or UUID bits, the most significant half first.
+struct Id128 {
+  high:ulong;
+  low:ulong;
+}
+
+table Segment {
+  index:uint;
+  // since the start of the capture session, in 0.1 ms
+  start:ulong;
+  // 1 attack, 2 crystal, 4 anchor, 8 totem, 16 gap
+  flags:ubyte;
+  // events of format CaptureBatch.events_format
+  data:[ubyte];
+}
+
+table CaptureBatch {
+  schema:ushort;
+  events_format:ushort;
+  session:Id128;
+  seq:uint;
+  player:Id128;
+  server_protocol:int;
+  client_protocol:int;
+  // 1 A, 2 B, 3 C
+  profile:ubyte;
+  signals:ulong;
+  dropped:uint;
+  fight:uint;
+  last:bool;
+  ticks:ushort;
+  segments:[Segment];
+}
+
+root_type CaptureBatch;

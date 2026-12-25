@@ -18,7 +18,8 @@ public record InferenceConfigRegistry(
         @NotNull ConnectionConfig connection,
         @NotNull FlowerConfig flower,
         @NotNull VectorConfig vector,
-        @NotNull ActionsConfig actions
+        @NotNull ActionsConfig actions,
+        @NotNull CaptureConfig capture
 ) {
 
     private static final Pattern PERCENT_PLACEHOLDER = Pattern.compile("%([a-z_]+)%");
@@ -27,6 +28,20 @@ public record InferenceConfigRegistry(
             .step(root -> { })
             .step(root -> bracePlaceholders(root.node("link")))
             .build();
+
+    /**
+     * A set without fight capture.
+     */
+    public InferenceConfigRegistry(
+            final @NotNull ConnectionConfig connection,
+            final @NotNull FlowerConfig flower,
+            final @NotNull VectorConfig vector,
+            final @NotNull ActionsConfig actions
+    ) {
+
+        this(connection, flower, vector, actions, CaptureConfig.DISABLED);
+
+    }
 
     public static @NotNull InferenceConfigRegistry load(
             final @NotNull Path directory,
@@ -66,8 +81,16 @@ public record InferenceConfigRegistry(
                 logger,
                 ACTIONS_MIGRATIONS
         );
+        final CaptureConfig capture = file(
+                CaptureConfig.class,
+                directory,
+                language,
+                "capture.yml",
+                logger,
+                ConfigMigrationChain.none()
+        );
         validate(connection, flower, vector, actions);
-        return new InferenceConfigRegistry(connection, flower, vector, actions);
+        return new InferenceConfigRegistry(connection, flower, vector, actions, capture);
 
     }
 
