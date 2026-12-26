@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +19,9 @@ import java.util.Base64;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/**
+ * Checks request signing and persistence of the server link.
+ */
 class LinkTest {
 
     @TempDir
@@ -74,6 +79,20 @@ class LinkTest {
         assertNotNull(loaded);
         assertEquals("rx_old", loaded.accessToken());
         assertNull(loaded.keys());
+
+    }
+
+    @Test
+    void unreadableReplacementLeavesThePreviousLinkIntact() throws IOException {
+
+        final LinkStore store = new LinkStore(directory.resolve(".link"), "first");
+        final Credential original = Credential.unsigned("rx_old");
+        store.save(original);
+
+        assertThrows(IOException.class, () -> store.save(Credential.unsigned("")));
+        assertThrows(IOException.class, () -> store.save(Credential.unsigned("bad\nline")));
+        assertThrows(IOException.class, () -> store.save(Credential.unsigned("a".repeat(12_288))));
+        assertEquals(original, store.load());
 
     }
 

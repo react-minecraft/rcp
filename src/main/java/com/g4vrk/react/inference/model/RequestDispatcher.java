@@ -75,6 +75,18 @@ public final class RequestDispatcher {
 
     }
 
+    /**
+     * Checks queued input without recreating state for a player who left.
+     */
+    public boolean currentInput(
+        final @NotNull UUID player,
+        final long generation
+    ) {
+
+        return inputGuards.current(player, generation);
+
+    }
+
     public void invalidateInput(final @NotNull UUID player) {
 
         inputGuards.invalidate(player);
@@ -114,7 +126,9 @@ public final class RequestDispatcher {
             final @NotNull ModelId model
     ) {
 
-        if (!acceptsFrames(player, model)) {
+        final InferenceServer activeServer = server;
+        final long epoch = activeServer.requestEpoch();
+        if (!acceptsFrames(player, model) || server != activeServer || !activeServer.isCurrent(epoch)) {
             return null;
         }
         final SlotState slots = slots(player.uniqueId());
@@ -122,7 +136,7 @@ public final class RequestDispatcher {
             if (closed.get() || players.get(player.uniqueId()) != slots || !slots.slot(model).compareAndSet(false, true)) {
                 return null;
             }
-            return new Claim(slots, model, slots.generation.get());
+            return new Claim(slots, model, slots.generation.get(), activeServer, epoch);
         }
 
     }
@@ -152,41 +166,50 @@ public final class RequestDispatcher {
             final @NotNull Function<String, InferencePayload> encoder
     ) {
 
-        final InferenceServer activeServer = this.server;
-        final SlotState slots = claim.slots;
-        final long generation = claim.generation;
-        final long epoch = activeServer.requestEpoch();
-        final String name = player.name();
-        if (closed.get() || !activeServer.isCurrent(epoch) || slots.generation.get() != generation) {
+        if (!canSend(claim)) {
             cancel(claim);
             return;
         }
+        final String name = player.name();
         try {
-            dispatchExecutor.execute(() -> dispatchNow(player, model, claim, activeServer, epoch, name, encoder));
+            dispatchExecutor.execute(() -> dispatchNow(player, model, claim, name, encoder));
         } catch (final RejectedExecutionException ignored) {
             cancel(claim);
         }
 
     }
 
+    private boolean canSend(final @NotNull Claim claim) {
+
+        return !closed.get() && server == claim.server && claim.server.isCurrent(claim.epoch)
+                && claim.slots.generation.get() == claim.generation;
+
+    }
+
     private void dispatchNow(
-            final @NotNull RCPPlayer player,
-            final @NotNull AimModel model,
-            final @NotNull Claim claim,
-            final @NotNull InferenceServer activeServer,
-            final long epoch,
-            final @NotNull String name,
-            final @NotNull Function<String, InferencePayload> encoder
+        final @NotNull RCPPlayer player,
+        final @NotNull AimModel model,
+        final @NotNull Claim claim,
+        final @NotNull String name,
+        final @NotNull Function<String, InferencePayload> encoder
     ) {
 
+        final InferenceServer activeServer = claim.server;
+        final long epoch = claim.epoch;
         final SlotState slots = claim.slots;
         final long generation = claim.generation;
-        if (closed.get() || !activeServer.isCurrent(epoch) || slots.generation.get() != generation) {
+        final String token = activeServer.accessToken();
+        if (!canSend(claim)) {
             cancel(claim);
             return;
         }
         try {
-            activeServer.callAsync(encoder.apply(activeServer.accessToken()), model.id()).whenComplete((response, failure) -> {
+            final InferencePayload payload = encoder.apply(token);
+            if (!canSend(claim)) {
+                cancel(claim);
+                return;
+            }
+            activeServer.callAsync(payload, model.id()).whenComplete((response, failure) -> {
                 InferenceResult resultToFire = null;
                 try {
                     if (failure != null) {
@@ -374,23 +397,29 @@ public final class RequestDispatcher {
     }
 
     /**
-     * A model request slot tied to the player generation that claimed it.
+     * A model request slot tied to the player generation and server link that authorized it.
      */
     public static final class Claim {
 
         private final SlotState slots;
         private final ModelId model;
         private final long generation;
+        private final InferenceServer server;
+        private final long epoch;
 
         private Claim(
-                final @NotNull SlotState slots,
-                final @NotNull ModelId model,
-                final long generation
+            final @NotNull SlotState slots,
+            final @NotNull ModelId model,
+            final long generation,
+            final @NotNull InferenceServer server,
+            final long epoch
         ) {
 
             this.slots = slots;
             this.model = model;
             this.generation = generation;
+            this.server = server;
+            this.epoch = epoch;
 
         }
 

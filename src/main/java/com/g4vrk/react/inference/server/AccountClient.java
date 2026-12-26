@@ -87,6 +87,7 @@ public final class AccountClient {
             if (failure != null) {
                 return ConnectionState.failed(String.valueOf(failure.getMessage()));
             }
+            handleCheckStatus(epoch, response.statusCode());
             try {
                 final Map<String, Object> json = readJson(response);
                 if (!isSuccessful(response)) {
@@ -230,11 +231,7 @@ public final class AccountClient {
                     logger.debug("Could not refresh the enabled models", failure);
                     return;
                 }
-                if (response.statusCode() == 401 || response.statusCode() == 403) {
-                    server.clearEnabledModelsIfCurrent(epoch, () ->
-                            logger.warn("The site refused this server's link: link it again with /react link"));
-                    return;
-                }
+                handleCheckStatus(epoch, response.statusCode());
                 if (!isSuccessful(response)) {
                     return;
                 }
@@ -247,6 +244,18 @@ public final class AccountClient {
             });
         } catch (final RuntimeException exception) {
             logger.debug("Could not refresh the enabled models", exception);
+        }
+
+    }
+
+    void handleCheckStatus(
+        final long epoch,
+        final int status
+    ) {
+
+        if (status == 401 || status == 403) {
+            server.clearEnabledModelsIfCurrent(epoch, () ->
+                    logger.warn("The site refused this server's link: link it again with /react link"));
         }
 
     }

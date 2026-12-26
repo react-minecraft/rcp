@@ -13,6 +13,7 @@ import com.g4vrk.react.inference.model.RequestDispatcher;
 import com.g4vrk.react.inference.model.vector.VectorModel;
 import com.g4vrk.react.inference.model.vector.protocol.FrameCodec;
 import com.g4vrk.react.inference.model.vector.session.AimSession;
+import com.g4vrk.react.inference.model.vector.session.CombatWindow;
 import com.g4vrk.react.inference.server.InferenceServer;
 import com.g4vrk.schedula.task.Task;
 import com.g4vrk.schedula.task.scheduler.TaskScheduler;
@@ -37,13 +38,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class AimStreamServiceTest {
 
     @Test
+    void largeCombatDurationsDoNotExpireOnTheAttack() {
+
+        final CombatWindow window = new CombatWindow();
+        assertFalse(window.isActive());
+        window.extend(Long.MAX_VALUE);
+        assertTrue(window.isActive());
+        window.reset();
+        assertFalse(window.isActive());
+
+    }
+
+    @Test
     void rotationDoesNotExtendCombatTicksAndGenerationAndCombatActiveArePropagated() throws Exception {
 
         final List<Runnable> scheduled = new ArrayList<>();
         final List<Event> posted = new ArrayList<>();
         final AtomicBoolean playerInCombat = new AtomicBoolean(true);
         final UUID playerId = UUID.randomUUID();
-        final RCPEnvironment environment = environmentProxy(scheduled, posted);
+        final AtomicBoolean listening = new AtomicBoolean(true);
+        final RCPEnvironment environment = environmentProxy(scheduled, posted, listening);
         final InferenceServer server = new InferenceServer(
                 NOPLogger.NOP_LOGGER,
                 Duration.ofSeconds(1),
@@ -96,7 +110,16 @@ final class AimStreamServiceTest {
         scheduled.remove(0).run();
         assertEquals(1, frameCallbacks.get());
 
-        service.subscribe(p -> true, (p, frame) -> { });
+        listening.set(false);
+        final AtomicInteger delivered = new AtomicInteger();
+        service.subscribe(p -> true, (p, frame) -> delivered.incrementAndGet());
+        service.onRotation(player, sample);
+        dispatcher.invalidateInput(new UUID(playerId.getMostSignificantBits(), playerId.getLeastSignificantBits() ^ 64L));
+        scheduled.remove(0).run();
+        assertEquals(2, frameCallbacks.get());
+        assertEquals(1, delivered.get());
+        assertEquals(1, posted.size());
+
         service.shutdown();
         dispatcher.shutdown();
         server.shutdown();
@@ -145,15 +168,6 @@ final class AimStreamServiceTest {
             dispatcher.shutdown();
             server.shutdown();
         }
-
-    }
-
-    private static RCPEnvironment environmentProxy(
-            final List<Runnable> scheduled,
-            final List<Event> posted
-    ) {
-
-        return environmentProxy(scheduled, posted, new AtomicBoolean(true));
 
     }
 

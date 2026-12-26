@@ -1,22 +1,24 @@
 package com.g4vrk.react.inference.model;
 
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Fixed-size locks and generations for coordinating input with player resets.
+ * Players can share a lock, but only their own reset invalidates queued input.
  */
 final class PlayerInputGuard {
 
     private final Object[] locks = new Object[64];
-    private final AtomicLong[] generations = new AtomicLong[64];
+    private final ConcurrentMap<UUID, Long> generations = new ConcurrentHashMap<>();
+    private final AtomicLong sequence = new AtomicLong();
 
     PlayerInputGuard() {
 
         for (int i = 0; i < locks.length; i++) {
             locks[i] = new Object();
-            generations[i] = new AtomicLong();
         }
 
     }
@@ -29,21 +31,30 @@ final class PlayerInputGuard {
 
     long generation(final @NotNull UUID player) {
 
-        return generations[index(player)].get();
+        final Long current = generations.get(player);
+        return current != null ? current : generations.computeIfAbsent(player, ignored -> sequence.incrementAndGet());
+
+    }
+
+    boolean current(
+        final @NotNull UUID player,
+        final long generation
+    ) {
+
+        final Long current = generations.get(player);
+        return current != null && current == generation;
 
     }
 
     void invalidate(final @NotNull UUID player) {
 
-        generations[index(player)].incrementAndGet();
+        generations.remove(player);
 
     }
 
     void invalidateAll() {
 
-        for (final AtomicLong generation : generations) {
-            generation.incrementAndGet();
-        }
+        generations.clear();
 
     }
 

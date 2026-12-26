@@ -8,6 +8,7 @@ import com.google.flatbuffers.FlatBufferBuilder;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
@@ -21,6 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * Covers Flower request layout and legacy and versioned response validation.
+ */
 class FlowerCodecTest {
 
     private static final String RUN_ID = "flower-run-7";
@@ -73,6 +77,22 @@ class FlowerCodecTest {
         assertEquals(.75, answer.probability());
         assertTrue(Double.isNaN(answer.threshold()));
         assertNull(answer.runId());
+
+    }
+
+    @Test
+    void distinguishesLegacyZeroFromAMissingTable() {
+
+        final FlatBufferBuilder builder = new FlatBufferBuilder();
+        FlowerResponse.finishFlowerResponseBuffer(builder, FlowerResponse.createFlowerResponse(builder, 0.0D));
+        final byte[] valid = builder.sizedByteArray();
+        assertEquals(0.0D, FlowerCodec.decodeAnswer(valid).probability());
+
+        final ByteBuffer malformed = ByteBuffer.wrap(valid.clone()).order(ByteOrder.LITTLE_ENDIAN);
+        malformed.putInt(malformed.getInt(0), 0);
+        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(malformed.array()));
+        malformed.putInt(0, 0);
+        assertThrows(IllegalArgumentException.class, () -> FlowerCodec.decodeAnswer(malformed.array()));
 
     }
 

@@ -30,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -248,6 +249,13 @@ final class ActivationReminderTest {
         online.set(false);
         rig.entityTasks.get(rig.entityTasks.size() - 1).run();
         assertTrue(offlineMessages.isEmpty());
+
+        final Set<String> temporaryPermissions = new HashSet<>(Set.of("react.alerts"));
+        final List<String> revokedMessages = new ArrayList<>();
+        rig.fireJoin(player(UUID.randomUUID(), temporaryPermissions, () -> true, revokedMessages));
+        temporaryPermissions.clear();
+        rig.entityTasks.get(rig.entityTasks.size() - 1).run();
+        assertTrue(revokedMessages.isEmpty());
 
         final List<String> linkedBeforeDelayMessages = new ArrayList<>();
         final PlatformPlayer lateAdmin = player(

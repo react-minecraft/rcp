@@ -2,9 +2,12 @@ package com.g4vrk.react.inference.server;
 
 import com.g4vrk.react.inference.config.ActionsConfig;
 import com.g4vrk.react.inference.json.InferenceJsonCodec;
+import com.g4vrk.react.inference.link.Credential;
+import com.g4vrk.react.inference.model.ModelId;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.slf4j.helpers.NOPLogger;
 
@@ -23,6 +26,33 @@ final class AccountClientTest {
             "expired",
             "http"
     );
+
+    @Test
+    void onlyAnAuthorizationFailureForTheCurrentLinkClearsModels() {
+
+        final Duration timeout = Duration.ofSeconds(1);
+        final InferenceServer server = new InferenceServer(NOPLogger.NOP_LOGGER, timeout, timeout, null, "fp", "1", "2", REASONS);
+        try {
+            final long previous = server.requestEpoch();
+            server.use(Credential.unsigned("test"));
+            final long current = server.requestEpoch();
+            final Set<ModelId> models = Set.of(ModelId.MIND);
+            server.markModelRefreshSuccess(current, models);
+
+            server.account().handleCheckStatus(previous, 401);
+            server.account().handleCheckStatus(current, 503);
+            assertEquals(models, server.enabledModels());
+
+            server.account().handleCheckStatus(current, 403);
+            assertTrue(server.enabledModels().isEmpty());
+            server.markModelRefreshSuccess(current, models);
+            server.account().handleCheckStatus(current, 401);
+            assertTrue(server.enabledModels().isEmpty());
+        } finally {
+            server.shutdown();
+        }
+
+    }
 
     @Test
     void clampsPollIntervalAndExpiresIn() {

@@ -118,6 +118,7 @@ public final class HeartbeatService {
         if (!current.isLinked() || !inFlight.compareAndSet(false, true)) {
             return;
         }
+        final long epoch = current.requestEpoch();
         try {
             final ServerSnapshot status = environment.platform().serverSnapshot();
             if (status == null) {
@@ -125,7 +126,7 @@ public final class HeartbeatService {
                 stopUnsupported();
                 return;
             }
-            environment.scheduler().scheduleAsync(() -> send(current, status), TickSchedule.instant());
+            environment.scheduler().scheduleAsync(() -> send(current, epoch, status), TickSchedule.instant());
         } catch (final LinkageError old) {
             inFlight.set(false);
             stopUnsupported();
@@ -149,13 +150,27 @@ public final class HeartbeatService {
 
     }
 
+    /**
+     * A reload replaces the client, while relinking changes credentials on the same client.
+     */
+    static boolean sameLink(
+        final @NotNull InferenceServer active,
+        final @NotNull InferenceServer source,
+        final long epoch
+    ) {
+
+        return active == source && source.isLinked() && source.isCurrent(epoch);
+
+    }
+
     private void send(
-            final @NotNull InferenceServer current,
-            final @NotNull ServerSnapshot status
+        final @NotNull InferenceServer current,
+        final long epoch,
+        final @NotNull ServerSnapshot status
     ) {
 
         try {
-            if (closed || task == null || current != server.get() || !current.isLinked()) {
+            if (closed || task == null || !sameLink(server.get(), current, epoch)) {
                 inFlight.set(false);
                 return;
             }
@@ -165,7 +180,7 @@ public final class HeartbeatService {
             final Map<String, Object> body = payload.build(status, uptime, image, sendIcon, HostSnapshot.capture(), updateReport());
             current.account().heartbeat(body).whenComplete((result, failure) -> {
                 try {
-                    if (closed || task == null || current != server.get() || !current.isLinked()) {
+                    if (closed || task == null || !sameLink(server.get(), current, epoch)) {
                         return;
                     }
                     if (result != null) {
@@ -179,7 +194,9 @@ public final class HeartbeatService {
             });
         } catch (final RuntimeException exception) {
             inFlight.set(false);
-            failed(String.valueOf(exception.getMessage()), false);
+            if (!closed && task != null && sameLink(server.get(), current, epoch)) {
+                failed(String.valueOf(exception.getMessage()), false);
+            }
         }
 
     }

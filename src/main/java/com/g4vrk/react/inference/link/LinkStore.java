@@ -74,6 +74,10 @@ public final class LinkStore {
 
     public void save(final @NotNull Credential credential) throws IOException {
 
+        final String token = credential.accessToken();
+        if (token.isEmpty() || token.length() > MAX_FILE_BYTES || token.chars().anyMatch(c -> c < 33 || c > 126)) {
+            throw new IOException("Invalid access token");
+        }
         final byte[] iv = new byte[IV_LENGTH];
         RANDOM.nextBytes(iv);
         final byte[] encrypted;
@@ -86,12 +90,16 @@ public final class LinkStore {
         }
         final byte[] data = Arrays.copyOf(iv, IV_LENGTH + encrypted.length);
         System.arraycopy(encrypted, 0, data, IV_LENGTH, encrypted.length);
+        final String encoded = Base64.getEncoder().encodeToString(data);
+        if (encoded.length() > MAX_FILE_BYTES) {
+            throw new IOException("The encoded link exceeds the file size limit");
+        }
 
         final Path parent = file.toAbsolutePath().getParent();
         Files.createDirectories(parent);
         final Path temporary = Files.createTempFile(parent, file.getFileName() + ".", ".tmp");
         try {
-            Files.writeString(temporary, Base64.getEncoder().encodeToString(data), StandardCharsets.US_ASCII);
+            Files.writeString(temporary, encoded, StandardCharsets.US_ASCII);
             try {
                 Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (final AtomicMoveNotSupportedException unsupported) {

@@ -86,7 +86,7 @@ public final class ModelService implements RCPPlayerListener {
         final UUID uuid = player.uniqueId();
         final long generation = dispatcher.inputGeneration(uuid);
         synchronized (dispatcher.playerLock(uuid)) {
-            if (closed || generation != dispatcher.inputGeneration(uuid)) {
+            if (closed || !dispatcher.currentInput(uuid, generation)) {
                 return;
             }
             for (final AimModel model : models.all()) {
@@ -108,7 +108,7 @@ public final class ModelService implements RCPPlayerListener {
         final UUID uuid = player.uniqueId();
         final long generation = dispatcher.inputGeneration(uuid);
         synchronized (dispatcher.playerLock(uuid)) {
-            if (closed || generation != dispatcher.inputGeneration(uuid)) {
+            if (closed || !dispatcher.currentInput(uuid, generation)) {
                 return;
             }
             for (final AimModel model : models.all()) {

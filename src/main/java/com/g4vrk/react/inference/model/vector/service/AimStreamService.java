@@ -129,7 +129,7 @@ public final class AimStreamService {
         final UUID uuid = player.uniqueId();
         final long generation = dispatcher.inputGeneration(uuid);
         synchronized (dispatcher.playerLock(uuid)) {
-            if (closed || generation != dispatcher.inputGeneration(uuid)) {
+            if (closed || !dispatcher.currentInput(uuid, generation)) {
                 return;
             }
             final AimSession data = claimPlayerData(uuid);
@@ -158,7 +158,7 @@ public final class AimStreamService {
         final AimSession data;
         final AimState state;
         synchronized (dispatcher.playerLock(uuid)) {
-            if (closed || generation != dispatcher.inputGeneration(uuid)) {
+            if (closed || !dispatcher.currentInput(uuid, generation)) {
                 return;
             }
             data = claimPlayerData(uuid);
@@ -185,7 +185,13 @@ public final class AimStreamService {
      */
     public boolean observed() {
 
-        if (this.assumeListeners || !this.subscriptions.isEmpty()) {
+        return !subscriptions.isEmpty() || hasFrameListeners();
+
+    }
+
+    private boolean hasFrameListeners() {
+
+        if (assumeListeners) {
             return true;
         }
         try {
@@ -248,14 +254,14 @@ public final class AimStreamService {
             return;
         }
         final UUID uuid = player.uniqueId();
-        if (generation != dispatcher.inputGeneration(uuid)
+        if (!dispatcher.currentInput(uuid, generation)
                 || !player.platform().online()
                 || playerData.get(uuid) != data
                 || !data.combatActivity.isActive()) {
             synchronized (dispatcher.playerLock(uuid)) {
                 synchronized (data) {
                     if (!closed
-                            && generation == dispatcher.inputGeneration(uuid)
+                            && dispatcher.currentInput(uuid, generation)
                             && playerData.get(uuid) == data
                             && data.isCurrent(state)
                             && !data.combatActivity.isActive()) {
@@ -295,7 +301,7 @@ public final class AimStreamService {
         synchronized (dispatcher.playerLock(uuid)) {
             synchronized (data) {
                 if (closed
-                        || generation != dispatcher.inputGeneration(uuid)
+                        || !dispatcher.currentInput(uuid, generation)
                         || playerData.get(uuid) != data
                         || !data.isCurrent(state)) {
                     return;
@@ -313,14 +319,16 @@ public final class AimStreamService {
         if (closed) {
             return;
         }
-        events.post(new ModelFrameEvent(
-                "vector",
-                player.uniqueId(),
-                DATASET_COLUMNS,
-                frame.datasetFeatures(),
-                combatActive,
-                FrameCodec.SCHEMA_VERSION
-        ));
+        if (hasFrameListeners()) {
+            events.post(new ModelFrameEvent(
+                    "vector",
+                    uuid,
+                    DATASET_COLUMNS,
+                    frame.datasetFeatures(),
+                    combatActive,
+                    FrameCodec.SCHEMA_VERSION
+            ));
+        }
         notifySubscribers(player, frame);
 
     }

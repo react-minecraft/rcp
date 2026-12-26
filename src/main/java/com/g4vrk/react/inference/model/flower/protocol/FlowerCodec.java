@@ -6,6 +6,7 @@ import com.g4vrk.react.inference.model.ModelAnswer;
 import com.g4vrk.react.api.rcp.player.RotationSample;
 import com.google.flatbuffers.FlatBufferBuilder;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -60,11 +61,12 @@ public final class FlowerCodec {
         if (body.length < 12) {
             throw new IllegalArgumentException("Invalid Flower response; expected GAFR");
         }
-        final ByteBuffer buffer = ByteBuffer.wrap(body);
+        final ByteBuffer buffer = ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);
         try {
             if (!FlowerResponse.FlowerResponseBufferHasIdentifier(buffer)) {
                 throw new IllegalArgumentException("Invalid Flower response; expected GAFR");
             }
+            validateTable(buffer);
             final FlowerResponse response = FlowerResponse.getRootAsFlowerResponse(buffer);
             final double probability = response.cheatProbability();
             if (!Double.isFinite(probability) || probability < 0.0D || probability > 1.0D) {
@@ -95,6 +97,29 @@ public final class FlowerCodec {
             return new ModelAnswer(probability, threshold, runId);
         } catch (final IndexOutOfBoundsException | NegativeArraySizeException | ArithmeticException malformed) {
             throw new IllegalArgumentException("Malformed Flower response", malformed);
+        }
+
+    }
+
+    /**
+     * An absent table must not decode as a legacy answer with the default probability of zero.
+     */
+    private static void validateTable(final @NotNull ByteBuffer buffer) {
+
+        final int root = buffer.getInt(0);
+        if (root < 8 || root > buffer.limit() - Integer.BYTES) {
+            throw new IllegalArgumentException("Malformed Flower response");
+        }
+        final int table = Math.subtractExact(root, buffer.getInt(root));
+        if (table < 8 || table > buffer.limit() - 4) {
+            throw new IllegalArgumentException("Malformed Flower response");
+        }
+        final int tableSize = Short.toUnsignedInt(buffer.getShort(table));
+        final int objectSize = Short.toUnsignedInt(buffer.getShort(table + Short.BYTES));
+        if (tableSize < 4 || (tableSize & 1) != 0 || tableSize > buffer.limit() - table
+                || objectSize < Integer.BYTES || objectSize > buffer.limit() - root
+                || (table < root + objectSize && root < table + tableSize)) {
+            throw new IllegalArgumentException("Malformed Flower response");
         }
 
     }

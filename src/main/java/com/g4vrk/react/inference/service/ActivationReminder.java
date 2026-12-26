@@ -198,7 +198,7 @@ public final class ActivationReminder {
 
     private void deliverJoinPrompt(final @NotNull PlatformPlayer player) {
 
-        if (!closed && !linked && player.online() && joinActions != null) {
+        if (!closed && !linked && player.online() && joinActions != null && isAdmin(player)) {
             joinActions.run(player);
         }
 

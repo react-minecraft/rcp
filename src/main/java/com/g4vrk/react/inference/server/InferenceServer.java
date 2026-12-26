@@ -266,7 +266,7 @@ public final class InferenceServer {
     /**
      * @return the access token sent inside model requests
      */
-    public @Nullable String accessToken() {
+    public synchronized @Nullable String accessToken() {
 
         final Credential current = credential;
         return current == null ? null : current.accessToken();
