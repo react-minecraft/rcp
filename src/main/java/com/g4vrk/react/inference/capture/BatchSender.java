@@ -17,7 +17,7 @@ import org.slf4j.Logger;
 /**
  * The batch queues: one batch of a connection in flight, up to {@value #MAX_WAITING} waiting and 32 MB on the
  * server. Overflow drops the oldest batches and counts their ticks into the next one. A sequence number is taken
- * when a batch is sent and only counts once the site may have the batch, so it has no holes.
+ * when a batch is sent and only counts once the site may have the batch, even if a later retry is refused.
  *
  * <p>Used by the capture thread only.</p>
  */
@@ -100,6 +100,9 @@ final class BatchSender {
 
     void clear() {
 
+        for (final Outbox box : outboxes.values()) {
+            box.waiting.clear();
+        }
         outboxes.clear();
         bytes = 0L;
 
@@ -141,37 +144,32 @@ final class BatchSender {
         }
 
         final Queued queued = box.waiting.poll();
-        final FightBuffer.Batch batch = queued.batch();
+        final FightBuffer.Batch original = queued.batch();
+        final List<FightBuffer.Segment> segments = original.segments();
+        FightBuffer.Batch batch = original;
+        byte[] body;
+        while (true) {
+            body = BatchCodec.gzip(BatchCodec.encode(batch, box.player, box.session, box.seq, box.dropped));
+            if (body.length <= BatchCodec.WIRE_LIMIT || batch.segments().size() <= 1) {
+                break;
+            }
+            final int half = batch.segments().size() / 2;
+            batch = new FightBuffer.Batch(original.fight(), false, original.latest(), segments.subList(0, half));
+        }
         bytes -= batch.bytes();
-        final byte[] body = BatchCodec.gzip(BatchCodec.encode(batch, box.player, box.session, box.seq, box.dropped));
-        if (body.length > BatchCodec.WIRE_LIMIT && batch.segments().size() > 1) {
-            split(box, queued);
-            pump(box);
-            return;
+        if (batch != original) {
+            /*
+             * Keep one queue slot for the whole remainder, without retaining the sent prefix.
+             */
+            final List<FightBuffer.Segment> tail = List.copyOf(segments.subList(batch.segments().size(), segments.size()));
+            final FightBuffer.Batch remaining = new FightBuffer.Batch(original.fight(), original.last(), original.latest(), tail);
+            box.waiting.addFirst(new Queued(queued.order(), remaining));
         }
         final Sending sending = new Sending(box, batch.ticks(), box.dropped, body);
         box.dropped = 0L;
         box.busy = true;
         box.nextSend = now + PACE;
         attempt(sending, 0);
-
-    }
-
-    private void split(
-            final @NotNull Outbox box,
-            final @NotNull Queued queued
-    ) {
-
-        final FightBuffer.Batch batch = queued.batch();
-        final List<FightBuffer.Segment> segments = batch.segments();
-        final int half = segments.size() / 2;
-        box.waiting.addFirst(new Queued(queued.order(), new FightBuffer.Batch(
-                batch.fight(), batch.last(), batch.latest(), segments.subList(half, segments.size())
-        )));
-        box.waiting.addFirst(new Queued(queued.order(), new FightBuffer.Batch(
-                batch.fight(), false, batch.latest(), segments.subList(0, half)
-        )));
-        bytes += batch.bytes();
 
     }
 
@@ -216,13 +214,13 @@ final class BatchSender {
             }
             case 413, 422 -> lose(sending, false);
             case 0, 429, 503 -> {
+                if (status == 0) {
+                    box.unanswered = true;
+                }
                 if (attempt < RETRIES) {
                     clock.schedule(() -> retry(sending, attempt + 1), retryDelay(reply));
                 } else {
-                    /*
-                     * A lost answer may hide an accepted batch, a refusal cannot.
-                     */
-                    lose(sending, status == 0);
+                    lose(sending, false);
                 }
             }
             default -> lose(sending, true);
@@ -235,9 +233,15 @@ final class BatchSender {
             final int attempt
     ) {
 
-        if (!stopped && outboxes.get(sending.box().connection) == sending.box()) {
-            attempt(sending, attempt);
+        if (stopped || outboxes.get(sending.box().connection) != sending.box()) {
+            return;
         }
+        final long wait = pausedUntil - clock.nanos();
+        if (wait > 0L) {
+            clock.schedule(() -> retry(sending, attempt), wait);
+            return;
+        }
+        attempt(sending, attempt);
 
     }
 
@@ -266,7 +270,7 @@ final class BatchSender {
     ) {
 
         final Outbox box = sending.box();
-        if (consumed) {
+        if (consumed || box.unanswered) {
             box.seq++;
         }
         box.dropped += sending.dropped() + sending.ticks();
@@ -276,6 +280,7 @@ final class BatchSender {
 
     private void release(final @NotNull Outbox box) {
 
+        box.unanswered = false;
         box.busy = false;
         pump(box);
 
@@ -336,8 +341,8 @@ final class BatchSender {
         long nanos();
 
         void schedule(
-                @NotNull Runnable task,
-                long delayNanos
+                final @NotNull Runnable task,
+                final long delayNanos
         );
 
     }
@@ -374,6 +379,7 @@ final class BatchSender {
         private long dropped;
         private long nextSend;
         private boolean busy;
+        private boolean unanswered;
         private boolean ended;
 
         private Outbox(

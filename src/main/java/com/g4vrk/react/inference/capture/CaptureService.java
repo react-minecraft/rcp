@@ -3,6 +3,7 @@ package com.g4vrk.react.inference.capture;
 import com.g4vrk.react.api.rcp.environment.RCPEnvironment;
 import com.g4vrk.react.inference.config.CaptureConfig;
 import com.g4vrk.react.inference.server.InferenceServer;
+import com.g4vrk.schedula.task.TickSchedule;
 import java.net.http.HttpResponse;
 import java.util.HashMap;
 import java.util.Map;
@@ -12,7 +13,6 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
-import com.g4vrk.schedula.task.TickSchedule;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -36,6 +36,14 @@ public final class CaptureService {
     private @Nullable Runnable unsubscribe;
     private @Nullable CaptureConfig active;
     private boolean unsupported;
+
+    /*
+     * Reload and stop originate on different threads. Only the worker changes workerGeneration,
+     * after discarding the previous queues and before processing the new listener's callbacks.
+     */
+    private volatile long generation;
+    private volatile long stoppedGeneration;
+    private long workerGeneration;
 
     public CaptureService(
             final @NotNull RCPEnvironment environment,
@@ -62,20 +70,22 @@ public final class CaptureService {
             }
             return;
         }
-        if (config.equals(active)) {
+        if (config.equals(active) && generation != stoppedGeneration) {
             return;
         }
         detach();
         start();
+        final long subscription = generation;
         /*
          * The old subscription ends without telling which connections are gone, so nothing of it is kept.
          */
         worker.execute(() -> {
             discard();
+            workerGeneration = subscription;
             sender.resume();
         });
         try {
-            unsubscribe = CaptureSubscriber.subscribe(environment, config, this);
+            unsubscribe = CaptureSubscriber.subscribe(environment, config, this, subscription);
             active = unsubscribe == null ? null : config;
         } catch (final NoSuchMethodError | NoClassDefFoundError legacy) {
             if (!unsupported) {
@@ -96,21 +106,33 @@ public final class CaptureService {
     }
 
     void segment(
+            final long subscription,
             final long connection,
             final @NotNull UUID player,
             final FightBuffer.@NotNull Segment segment
     ) {
 
-        worker.execute(() -> fights.computeIfAbsent(
-                connection,
-                ignored -> new FightBuffer(batch -> sender.offer(connection, player, batch))
-        ).add(segment));
+        worker.execute(() -> {
+            if (!current(subscription)) {
+                return;
+            }
+            fights.computeIfAbsent(
+                    connection,
+                    ignored -> new FightBuffer(batch -> sender.offer(connection, player, batch))
+            ).add(segment);
+        });
 
     }
 
-    void end(final long connection) {
+    void end(
+            final long subscription,
+            final long connection
+    ) {
 
         worker.execute(() -> {
+            if (!current(subscription)) {
+                return;
+            }
             final FightBuffer fight = fights.remove(connection);
             if (fight != null) {
                 fight.end();
@@ -153,14 +175,37 @@ public final class CaptureService {
                     }
 
                 },
-                () -> environment.scheduler().schedule(this::detach, TickSchedule.instant())
+                this::stop
         );
         worker = executor;
 
     }
 
+    boolean current(final long subscription) {
+
+        return subscription == generation && subscription != stoppedGeneration;
+
+    }
+
+    private void stop() {
+
+        final long refused = workerGeneration;
+        if (!current(refused)) {
+            return;
+        }
+        fights.clear();
+        stoppedGeneration = refused;
+        environment.scheduler().schedule(() -> {
+            if (generation == refused) {
+                detach();
+            }
+        }, TickSchedule.instant());
+
+    }
+
     private void detach() {
 
+        generation++;
         final Runnable current = unsubscribe;
         unsubscribe = null;
         active = null;
@@ -182,6 +227,9 @@ public final class CaptureService {
      */
     private @Nullable CompletableFuture<BatchSender.Reply> send(final byte @NotNull [] body) {
 
+        if (!current(workerGeneration)) {
+            return null;
+        }
         final InferenceServer current = server.get();
         return current.isLinked() ? current.sendEvents(body).thenApply(CaptureService::reply) : null;
 

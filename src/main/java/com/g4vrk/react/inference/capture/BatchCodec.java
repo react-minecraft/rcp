@@ -80,7 +80,7 @@ final class BatchCodec {
     static byte @NotNull [] gzip(final byte @NotNull [] raw) {
 
         final ByteArrayOutputStream bytes = new ByteArrayOutputStream(raw.length / 2 + 64);
-        try (GZIPOutputStream output = new GZIPOutputStream(bytes)) {
+        try (final GZIPOutputStream output = new GZIPOutputStream(bytes)) {
             output.write(raw);
         } catch (final IOException exception) {
             throw new UncheckedIOException(exception);
@@ -112,11 +112,16 @@ final class BatchCodec {
 
         try {
             final CaptureResponse response = CaptureResponse.getRootAsCaptureResponse(ByteBuffer.wrap(body));
-            if (response.schema() != SCHEMA || response.mode() == Mode.Silent || response.flag() == null) {
+            final int mode = response.mode();
+            if (response.schema() != SCHEMA || (mode != Mode.Notify && mode != Mode.Strict)) {
                 return null;
             }
-            final String caseId = response.flag().caseId();
-            return caseId == null ? null : new Flag(caseId.replaceAll("\\p{Cntrl}", ""), response.flag().level());
+            final var flag = response.flag();
+            if (flag == null) {
+                return null;
+            }
+            final String caseId = flag.caseId();
+            return caseId == null ? null : new Flag(caseId.replaceAll("[\\p{Cc}\\p{Zl}\\p{Zp}]", ""), flag.level());
         } catch (final RuntimeException exception) {
             return null;
         }

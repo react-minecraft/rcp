@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -132,16 +133,18 @@ final class BatchCodecTest {
     void readsAFlagOnlyWhenTheSiteAsksToShowIt() {
 
         assertEquals(new BatchCodec.Flag("case-1", 2), BatchCodec.flag(response(Mode.Notify)));
+        assertEquals(new BatchCodec.Flag("case-1", 2), BatchCodec.flag(response(Mode.Strict)));
         assertNull(BatchCodec.flag(response(Mode.Silent)));
+        assertNull(BatchCodec.flag(response(255)));
         assertNull(BatchCodec.flag(new byte[0]));
         assertNull(BatchCodec.flag(new byte[] {1, 2, 3, 4, 5, 6, 7, 8}));
 
     }
 
-    private static byte[] response(final int mode) {
+    private static byte @NotNull [] response(final int mode) {
 
         final FlatBufferBuilder builder = new FlatBufferBuilder();
-        final int caseId = builder.createString("case-\n1");
+        final int caseId = builder.createString("case-\n\u0085\u2028\u20291");
         Flag.startFlag(builder);
         Flag.addCaseId(builder, caseId);
         Flag.addLevel(builder, 2);

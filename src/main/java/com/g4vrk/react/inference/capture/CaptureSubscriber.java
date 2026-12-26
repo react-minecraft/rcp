@@ -21,10 +21,15 @@ final class CaptureSubscriber implements CaptureListener {
     private static final long NANOS_PER_UNIT = 100_000L;
 
     private final CaptureService service;
+    private final long subscription;
 
-    private CaptureSubscriber(final @NotNull CaptureService service) {
+    private CaptureSubscriber(
+            final @NotNull CaptureService service,
+            final long subscription
+    ) {
 
         this.service = service;
+        this.subscription = subscription;
 
     }
 
@@ -35,7 +40,8 @@ final class CaptureSubscriber implements CaptureListener {
     static @Nullable Runnable subscribe(
             final @NotNull RCPEnvironment environment,
             final @NotNull CaptureConfig config,
-            final @NotNull CaptureService service
+            final @NotNull CaptureService service,
+            final long generation
     ) {
 
         final PacketCapture capture = environment.capture();
@@ -44,7 +50,7 @@ final class CaptureSubscriber implements CaptureListener {
         }
         final CaptureSubscription subscription = capture.subscribe(
                 new CaptureRequest(config.mobs(), config.blocks()),
-                new CaptureSubscriber(service)
+                new CaptureSubscriber(service, generation)
         );
         return subscription::close;
 
@@ -56,11 +62,14 @@ final class CaptureSubscriber implements CaptureListener {
             final @NotNull CaptureSegment segment
     ) {
 
+        if (!service.current(subscription)) {
+            return;
+        }
         final ByteBuffer source = segment.data();
         final byte[] data = new byte[source.remaining()];
         source.get(data);
         final long start = segment.start().toNanos() / NANOS_PER_UNIT;
-        service.segment(segment.connection(), player.uniqueId(), new FightBuffer.Segment(
+        service.segment(subscription, segment.connection(), player.uniqueId(), new FightBuffer.Segment(
                 segment.index(),
                 segment.format(),
                 start,
@@ -81,7 +90,7 @@ final class CaptureSubscriber implements CaptureListener {
             final long connection
     ) {
 
-        service.end(connection);
+        service.end(subscription, connection);
 
     }
 

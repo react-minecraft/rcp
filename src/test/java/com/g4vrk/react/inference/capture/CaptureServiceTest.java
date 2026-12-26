@@ -1,14 +1,21 @@
 package com.g4vrk.react.inference.capture;
 
+import com.g4vrk.react.api.rcp.capture.CaptureListener;
 import com.g4vrk.react.api.rcp.capture.CaptureRequest;
+import com.g4vrk.react.api.rcp.capture.CaptureSegment;
 import com.g4vrk.react.api.rcp.capture.CaptureSubscription;
 import com.g4vrk.react.api.rcp.capture.PacketCapture;
 import com.g4vrk.react.api.rcp.environment.RCPEnvironment;
+import com.g4vrk.react.api.rcp.player.RCPPlayer;
 import com.g4vrk.react.inference.config.CaptureConfig;
 import java.lang.reflect.Proxy;
+import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.BiFunction;
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 
@@ -23,6 +30,7 @@ final class CaptureServiceTest {
 
     private final List<String> warnings = new ArrayList<>();
     private final List<String> calls = new ArrayList<>();
+    private final List<CaptureListener> listeners = new ArrayList<>();
 
     private final Logger logger = proxy(Logger.class, (method, arguments) -> {
         if (method.equals("warn")) {
@@ -59,6 +67,31 @@ final class CaptureServiceTest {
     }
 
     @Test
+    void callbacksFromAClosedSubscriptionIgnoreThePlayerEvenAfterReenabling() {
+
+        final CaptureService service = service(false);
+        final RCPPlayer player = proxy(RCPPlayer.class, (method, arguments) -> {
+            calls.add(method);
+            return new UUID(0L, 1L);
+        });
+        final CaptureSegment segment = new CaptureSegment(1L, 0, 1, Duration.ZERO, Duration.ofSeconds(1L), 20, CaptureSegment.ATTACK, 0L, 754, 754, ByteBuffer.allocate(0));
+
+        try {
+            service.reload(ENABLED);
+            service.reload(CaptureConfig.DISABLED);
+            listeners.get(0).onSegment(player, segment);
+            service.reload(ENABLED);
+            listeners.get(0).onSegment(player, segment);
+            listeners.get(1).onSegment(player, segment);
+        } finally {
+            service.shutdown();
+        }
+
+        assertEquals(List.of("subscribe", "close", "subscribe", "uniqueId", "close"), calls);
+
+    }
+
+    @Test
     void anOlderPluginIsReportedOnce() {
 
         final CaptureService service = service(true);
@@ -71,10 +104,11 @@ final class CaptureServiceTest {
 
     }
 
-    private CaptureService service(final boolean legacy) {
+    private @NotNull CaptureService service(final boolean legacy) {
 
         final PacketCapture capture = proxy(PacketCapture.class, (method, arguments) -> {
             calls.add("subscribe");
+            listeners.add((CaptureListener) arguments[1]);
             final CaptureRequest request = (CaptureRequest) arguments[0];
             assertEquals(true, request.blocks());
             return proxy(CaptureSubscription.class, (name, ignored) -> {
@@ -95,9 +129,9 @@ final class CaptureServiceTest {
 
     }
 
-    private static <T> T proxy(
-            final Class<T> type,
-            final BiFunction<String, Object[], Object> handler
+    private static <T> @NotNull T proxy(
+            final @NotNull Class<T> type,
+            final @NotNull BiFunction<String, Object[], Object> handler
     ) {
 
         return type.cast(Proxy.newProxyInstance(

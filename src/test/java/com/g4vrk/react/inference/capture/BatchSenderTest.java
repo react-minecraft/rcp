@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.zip.GZIPInputStream;
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -130,6 +131,30 @@ final class BatchSenderTest {
     }
 
     @ParameterizedTest
+    @ValueSource(ints = {413, 422, 429, 503})
+    void aRefusalCannotFreeTheNumberOfAnUnansweredAttempt(final int status) {
+
+        offer(0);
+        offer(1);
+        calls.get(0).completeExceptionally(new TimeoutException());
+        clock.advance(1);
+        answer(1, 429);
+        clock.advance(1);
+        answer(2, status);
+        clock.advance(1);
+
+        assertEquals(4, bodies.size());
+        assertEquals(1L, batch(3).seq());
+        assertEquals(20L, batch(3).dropped());
+
+        offer(2);
+        answer(3, 422);
+        clock.advance(1);
+        assertEquals(1L, batch(4).seq());
+
+    }
+
+    @ParameterizedTest
     @ValueSource(ints = {401, 403, 404, 426})
     void aRefusedCaptureStopsUntilResumed(final int status) {
 
@@ -164,6 +189,24 @@ final class BatchSenderTest {
         assertEquals(2, bodies.size());
         assertEquals(0L, batch(1).seq());
         assertEquals(20L, batch(1).dropped());
+
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {429, 503})
+    void paymentRequiredAlsoPausesRetriesOfOtherConnections(final int status) {
+
+        offer(0);
+        final FightBuffer.Segment segment = segment(1, new byte[] {1});
+        sender.offer(2L, new UUID(0L, 2L), new FightBuffer.Batch(1, false, segment, List.of(segment)));
+        answer(0, status);
+        answer(1, 402);
+        clock.advance(299);
+        assertEquals(2, bodies.size());
+
+        clock.advance(1);
+        assertEquals(3, bodies.size());
+        assertArrayEquals(bodies.get(0), bodies.get(2));
 
     }
 
@@ -230,14 +273,7 @@ final class BatchSenderTest {
     @Test
     void anOversizedBatchIsSplit() {
 
-        final Random random = new Random(1L);
-        final List<FightBuffer.Segment> segments = new ArrayList<>();
-        for (int index = 0; index < 4; index++) {
-            final byte[] data = new byte[40 * 1024];
-            random.nextBytes(data);
-            segments.add(segment(index, data));
-        }
-        sender.offer(CONNECTION, new UUID(0L, 1L), new FightBuffer.Batch(1, true, segments.get(3), segments));
+        offerOversized();
         for (int answered = 0; answered < calls.size(); answered++) {
             answer(answered, 200);
             clock.advance(1);
@@ -250,6 +286,38 @@ final class BatchSenderTest {
             assertEquals(index, batch(index).segments(0).index());
             assertEquals(index == 3, batch(index).last());
         }
+
+    }
+
+    @Test
+    void repeatedSplitsKeepOneQueueSlotForTheRemainingSegments() {
+
+        offerOversized();
+        for (int index = 1; index < BatchSender.MAX_WAITING; index++) {
+            offer(3 + index);
+        }
+        for (int call = 0; call < calls.size(); call++) {
+            answer(call, 200);
+        }
+
+        assertEquals(4 + BatchSender.MAX_WAITING - 1, bodies.size());
+        for (int index = 0; index < bodies.size(); index++) {
+            assertEquals(index, batch(index).segments(0).index());
+            assertEquals(0L, batch(index).dropped());
+        }
+
+    }
+
+    private void offerOversized() {
+
+        final Random random = new Random(1L);
+        final List<FightBuffer.Segment> segments = new ArrayList<>();
+        for (int index = 0; index < 4; index++) {
+            final byte[] data = new byte[40 * 1024];
+            random.nextBytes(data);
+            segments.add(segment(index, data));
+        }
+        sender.offer(CONNECTION, new UUID(0L, 1L), new FightBuffer.Batch(1, true, segments.get(3), segments));
 
     }
 
@@ -273,9 +341,9 @@ final class BatchSenderTest {
 
     }
 
-    private CaptureBatch batch(final int body) {
+    private @NotNull CaptureBatch batch(final int body) {
 
-        try (GZIPInputStream input = new GZIPInputStream(new ByteArrayInputStream(bodies.get(body)))) {
+        try (final GZIPInputStream input = new GZIPInputStream(new ByteArrayInputStream(bodies.get(body)))) {
             return CaptureBatch.getRootAsCaptureBatch(ByteBuffer.wrap(input.readAllBytes()));
         } catch (final IOException exception) {
             throw new UncheckedIOException(exception);
@@ -283,9 +351,9 @@ final class BatchSenderTest {
 
     }
 
-    private static FightBuffer.Segment segment(
+    private static FightBuffer.@NotNull Segment segment(
             final int index,
-            final byte[] data
+            final byte @NotNull [] data
     ) {
 
         return new FightBuffer.Segment(index, 1, index, index + 1L, 20, 1, 1L, 754, 754, data);
@@ -310,7 +378,7 @@ final class BatchSenderTest {
 
         @Override
         public void schedule(
-                final Runnable task,
+                final @NotNull Runnable task,
                 final long delayNanos
         ) {
 
@@ -335,7 +403,7 @@ final class BatchSenderTest {
     private record Task(
             long at,
             long order,
-            Runnable run
+            @NotNull Runnable run
     ) {
     }
 
